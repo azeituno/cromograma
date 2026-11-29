@@ -6876,7 +6876,8 @@ ACT.apIr = el => go('aprov', { apId: el.dataset.id });
 { const g0 = go; go = function (v, extra) { if (v === 'aprov' && !(extra && 'apId' in extra)) V.apId = ''; return g0(v, extra); }; }
 MANUAL.splice(Math.max(0, MANUAL.findIndex(s => s.id === 'meta') + 1), 0, { id: 'aprov', g: 'Gestão', t: 'Aproveitamento e transferências', who: 'ed', h: `
 <p>Para saber <b>em qual turma e a partir de quando</b> matricular um estudante que aproveitou estudos, ou para onde transferir um estudante. A tela só planeja: ativos, vagas e meta continuam sendo atualizados por você.</p>
-<ol class="msteps"><li>Abra <span class="mpath">Aproveitamento e transferências</span> e clique em <b>+ Aproveitamento</b> ou <b>+ Transferência</b>.</li>
+<p><b>Busca rápida — “Em qual turma matricular?”</b></p><ol class="msteps"><li>Digite o <b>curso</b> (ex.: Técnico em Enfermagem — a lista sugere os cursos cadastrados), a <b>UC</b> (número, ex.: 15, ou parte do nome), o <b>período</b> e a data em <b>UC começando a partir de</b>.</li><li>O sistema lista as turmas desse curso em que a UC começa depois da data, da mais próxima para a mais distante, com início e fim da UC, dias, horário, sala e docente. Marque <b>mostrar também as já iniciadas</b> para ver turmas em que a UC já começou (e quantas aulas o estudante perderia).</li></ol>
+<p><b>Planos por estudante</b> (opcional, em “Planos por estudante”)</p><ol class="msteps"><li>Abra <span class="mpath">Aproveitamento e transferências</span> e clique em <b>+ Aproveitamento</b> ou <b>+ Transferência</b>.</li>
 <li>Informe o <b>nome</b>, a modalidade (<b>Bolsista — PSG</b> ou <b>Pagante — Comercial</b>) e o <b>curso pelo centro de custos</b>. Todas as turmas com o mesmo CC entram na busca.</li>
 <li>Na transferência, escolha a <b>turma de origem</b> e a <b>data</b>, e clique em <b>Marcar as UCs que faltam na turma de origem</b>.</li>
 <li>No aproveitamento, marque as <b>UCs que o estudante vai cursar</b> (deixe desmarcadas as aproveitadas).</li>
@@ -6884,6 +6885,53 @@ MANUAL.splice(Math.max(0, MANUAL.findIndex(s => s.id === 'meta') + 1), 0, { id: 
 <li>Na transferência, o quadro <b>Para qual turma transferir</b> compara as turmas de destino: UCs a começar, em andamento, aulas perdidas e UCs indisponíveis. <b>Usar esta turma</b> monta o plano com ela.</li>
 <li>Confira o <b>Plano do estudante</b> (UCs na ordem, datas, término previsto e avisos) e mude a <b>Situação</b> quando fizer a matrícula.</li></ol>
 <div class="mbox tip"><b>Dica</b>As datas do plano acompanham o cronograma. Se uma turma mudar, a lista mostra ⚠ quando surgir conflito ou a UC deixar de existir na turma. Na própria turma (Turmas e UCs) aparece o quadro dos estudantes planejados nela. Os nomes não aparecem na consulta pública.</div>` });
+
+// ===== Busca simples: qual turma do curso tem a UC X começando depois de uma data =====
+const apTitulo = nome => String(nome || '').replace(/\s+(19|20)\d{2}\b.*$/, '').replace(/\s*[-–·(].*$/, '').trim();
+function apBuscaRes() {
+  const curso = apNorm(V.apbC || ''), ucq = String(V.apbU || '').trim(), per = V.apbP || '', de = V.apbD || HOJE, and = !!V.apbA;
+  if (!curso || !ucq) return null;
+  const num = /^\D*(\d+)\D*$/.test(ucq) ? +ucq.replace(/\D/g, '') : null; const ucn = apNorm(ucq);
+  const out = [];
+  for (const t of Object.values(S.turmas)) {
+    const r = R[t.id]; if (!r) continue;
+    const tn = apNorm(t.nome), tt = apNorm(apTitulo(t.nome)); if (!(tt === curso || tn.includes(curso))) continue;
+    if (per && t.per !== per) continue;
+    r.units.forEach((u, ui) => {
+      if (u.solo) return; const ok = num != null ? +u.num === num : apNorm(u.nome).includes(ucn); if (!ok) return;
+      const A = r.aulas.filter(a => !a.fin && !a.rep && (a.parts ? a.parts.some(p => p.ui === ui) : a.ui === ui)); if (!A.length) return;
+      const ini = A[0].ds, fim = A[A.length - 1].ds; if (fim < de) return; if (ini < de && !and) return;
+      const docs = [...new Set(A.flatMap(a => a.docs || []))];
+      out.push({ t, u, ini, fim, n: A.length, docs, emAnd: ini < de, perde: A.filter(a => a.ds < de).length, sala: A[0].sala || t.sala || '', hor: hm(A[0].a) + '–' + hm(A[0].b), dias: [...new Set(A.map(a => a.w))].sort().map(w => WD[w]).join(', ') });
+    });
+  }
+  return out.sort((a, b) => a.ini.localeCompare(b.ini));
+}
+function apBusca() {
+  const titulos = [...new Set(Object.values(S.turmas).filter(t => R[t.id]).map(t => apTitulo(t.nome)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  let h = `<div class="card"><h3 style="margin:0 0 8px">🔎 Em qual turma matricular?</h3>
+   <div class="grid"><label class="f w2">Curso<input list="apb-cursos" data-apb="apbC" value="${esc(V.apbC || '')}" placeholder="ex.: Técnico em Enfermagem"><datalist id="apb-cursos">${titulos.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+   <label class="f">UC<input data-apb="apbU" value="${esc(V.apbU || '')}" placeholder="ex.: 15"></label>
+   <label class="f">Período<select data-apb="apbP"><option value="">Todos</option>${PERS.map(p => `<option ${V.apbP === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+   <label class="f">UC começando a partir de<input type="date" data-apb="apbD" value="${esc(V.apbD || HOJE)}"></label>
+   <label class="f chk" style="align-self:end"><input type="checkbox" data-apb="apbA" ${V.apbA ? 'checked' : ''}> mostrar também as já iniciadas</label></div>`;
+  const R1 = apBuscaRes();
+  if (!R1) return h + `<p class="small muted" style="margin:6px 0 0">Informe o curso e a UC (número, como <b>15</b>, ou parte do nome).</p></div>`;
+  if (!R1.length) return h + `<div class="empty" style="margin-top:8px">Nenhuma turma de <b>${esc(V.apbC)}</b>${V.apbP ? ' (' + esc(V.apbP) + ')' : ''} tem a UC <b>${esc(V.apbU)}</b> começando a partir de ${br(V.apbD || HOJE)}.</div></div>`;
+  h += `<p class="small muted" style="margin:8px 0 4px">${R1.length} turma(s) encontrada(s), da que começa primeiro para a última.</p><div class="tw"><table><tr><th>Turma</th><th>Período</th><th>UC</th><th>Início da UC</th><th>Fim da UC</th><th class="num">Aulas</th><th>Dias / horário</th><th>Sala</th><th>Docente(s)</th></tr>`;
+  for (const x of R1) h += `<tr><td><a class="link" data-open="${x.t.id}"><b>${esc(x.t.nome)}</b></a></td><td>${esc(x.t.per || '')}</td><td>${x.u.num ? 'UC ' + x.u.num + ' · ' : ''}${esc(x.u.nome)}</td>
+    <td><b>${br(x.ini)}</b>${x.emAnd ? `<div class="small" style="color:var(--amb)">já iniciada · perderia ${x.perde} aula(s)</div>` : `<div class="small muted">em ${apDias(V.apbD || HOJE, x.ini)} dia(s)</div>`}</td>
+    <td>${br(x.fim)}</td><td class="num">${x.n}</td><td class="small">${esc(x.dias)}<div class="muted">${x.hor}</div></td><td class="small">${esc(x.sala || '—')}</td><td class="small">${x.docs.map(d => esc(short(d))).join(', ') || '—'}</td></tr>`;
+  return h + '</table></div></div>';
+}
+document.addEventListener('change', e => { const el = e.target; if (!el.dataset || !el.dataset.apb) return; V[el.dataset.apb] = el.type === 'checkbox' ? el.checked : el.value; render(); });
+{ const va0 = viewAprov; viewAprov = function () {
+    if (V.apId && apGet(V.apId)) return va0();
+    const h = va0(); const i = h.indexOf('</div>') + 6; // depois do cabeçalho
+    return h.slice(0, i).replace(/<p class="muted">[\s\S]*?<\/p>/, '<p class="muted">Encontre a turma do curso em que a UC começa depois da data que você escolher. Esta tela só consulta e planeja: ativos, vagas e meta continuam sendo atualizados por você.</p>')
+      + apBusca() + `<details class="card" ${V.apPl ? 'open' : ''} data-apdet><summary><b>Planos por estudante</b> <span class="small muted">(opcional — guardar o plano de UCs de um estudante)</span></summary><div style="margin-top:8px">${h.slice(i)}</div></details>`;
+  }; }
+document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('[data-apdet]')) V.apPl = e.target.open; }, true);
 
 // ===== Acesso ao PCTD no cadastro do docente (Docentes e escalas): e-mail + senha =====
 // A senha fica guardada no cadastro (visível só para administradores) para ajudar o docente; não vai para a consulta pública.
