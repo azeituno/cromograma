@@ -7293,11 +7293,56 @@ Object.assign(ACT, {
     }, 'Repetir');
   },
   esXls: () => {
-    const L = estLinhas(); const H = ['Data', 'Dia', 'Horário', 'Curso', 'Período', 'UC', 'Alunos', 'Instituição', 'Setor', 'Alunos no campo', 'Alunos por grupo', 'Grupos', 'Docentes necessários', 'Docentes alocados', 'Situação'];
-    const hs = { b: 1, color: '#FFFFFF', fill: '#0F3B46' }; const rows = [{ h: 22, cells: H.map(v => ({ v, s: hs })) }];
-    for (const { t, row, u } of L) { const k = estCalc(t, row); const its = k.itens.length ? k.itens : [null];
-      its.forEach((i, j) => rows.push({ h: 18, cells: [br(row.ds), WD[wd(row.ds)], hm(row.a) + '–' + hm(row.b), t.nome, t.per || '', (u.num ? 'UC ' + u.num + ' · ' : '') + u.nome, k.tot.n, i && i.c ? i.c.inst : '', i && i.c ? i.c.setor : '', i ? i.al : '', i && i.c ? i.pg : '', i ? i.g : '', j ? '' : k.need, j ? '' : k.docs.join(', '), j ? '' : (!k.itens.length ? 'sem campo' : k.falta ? 'faltam ' + k.falta : 'ok')].map(v => ({ v, s: {} })) })); }
-    saveFile('Programação de estágios.xlsx', XLX.build({ name: 'Estágios', cols: [11, 6, 12, 34, 9, 34, 8, 22, 20, 10, 10, 8, 12, 34, 12], rows, freeze: 1 }));
+    const L = estLinhas(); if (!L.length) return toast('Nenhuma data de estágio no filtro');
+    const PAL = ['#0E7490', '#7C3AED', '#C2410C', '#15803D', '#BE185D', '#1D4ED8', '#A16207', '#0F766E', '#9333EA', '#B91C1C'];
+    const corT = {}; let ci = 0; for (const { t } of L) if (!corT[t.id]) corT[t.id] = PAL[ci++ % PAL.length];
+    const H = ['Data', 'Dia', 'Horário', 'Curso', 'Período', 'UC', 'Alunos', 'Campo(s) de estágio — instituição / setor', 'Grupos', 'Docentes necessários', 'Docentes alocados', 'Situação'];
+    const NC = H.length, last = 'L', rows = [], merges = [];
+    const add = (cells, h) => { rows.push({ h, cells }); return rows.length; };
+    const fill = (v, st) => Array.from({ length: NC }, (_, i) => ({ v: i ? '' : v, s: st }));
+    const T0 = '#0F4C5C';
+    let n = add(fill('Programação de estágios', { b: 1, sz: 16, color: '#FFFFFF', fill: T0, valign: 'center' }), 32); merges.push(`A${n}:${last}${n}`);
+    const filtro = [esAreaF() || 'todas as áreas', V.esT && S.turmas[V.esT] ? S.turmas[V.esT].nome : 'todas as turmas', V.esP || 'todos os períodos', V.esDe || V.esAte ? (V.esDe ? br(V.esDe) : '…') + ' a ' + (V.esAte ? br(V.esAte) : '…') : (V.esHoje ? 'de hoje em diante' : 'todas as datas')].join('  ·  ');
+    n = add(fill('Filtro: ' + filtro + '   ·   gerado em ' + br(HOJE), { sz: 10, color: T0, fill: '#D9EEF0', valign: 'center' }), 20); merges.push(`A${n}:${last}${n}`);
+    add([]);
+    // resumo
+    const K = L.map(x => ({ ...x, k: estCalc(x.t, x.row) }));
+    const sem = K.filter(x => !x.k.itens.length).length, falt = K.filter(x => x.k.itens.length && x.k.falta), ok = K.length - sem - falt.length;
+    const box = (v, l, c) => [{ v, s: { b: 1, sz: 16, color: c, fill: '#F8FAFC', border: true, align: 'center', valign: 'center' } }, { v: l, s: { sz: 9, color: '#475467', fill: '#F8FAFC', border: true, valign: 'center', wrap: 1 } }];
+    n = add([].concat(box(K.length, 'datas de estágio', '#0F4C5C'), box(ok, 'completas', '#15803D'), box(sem, 'sem campo', '#B54708'), box(falt.length, 'faltando docente', '#B42318'), box(falt.reduce((s, x) => s + x.k.falta, 0), 'docentes faltando', '#B42318'), box(K.reduce((s, x) => s + x.k.need, 0), 'grupos no total', '#5A32C8')), 34);
+    add([]);
+    // por campo
+    const PC = {}; for (const x of K) for (const i of x.k.itens) if (i.c) { const o = PC[i.c.id] = PC[i.c.id] || { c: i.c, d: 0, al: 0, g: 0 }; o.d++; o.al += i.al; o.g += i.g; }
+    if (Object.keys(PC).length) {
+      n = add(fill('Resumo por campo de estágio', { b: 1, sz: 12, color: '#FFFFFF', fill: '#344054', valign: 'center' }), 22); merges.push(`A${n}:${last}${n}`);
+      const hs = { b: 1, color: '#FFFFFF', fill: '#475467', border: '#667085', valign: 'center', align: 'center', wrap: 1 };
+      n = add([{ v: 'Instituição', s: hs }, { v: '', s: hs }, { v: '', s: hs }, { v: 'Setor', s: hs }, { v: '', s: hs }, { v: 'Alunos por grupo', s: hs }, { v: 'Datas', s: hs }, { v: 'Alunos (soma das datas)', s: hs }, { v: 'Grupos', s: hs }, { v: 'Docentes', s: hs }, { v: '', s: hs }, { v: '', s: hs }], 26); merges.push(`A${n}:C${n}`, `D${n}:E${n}`, `J${n}:L${n}`);
+      Object.values(PC).sort((a, b) => campoNome(a.c).localeCompare(campoNome(b.c))).forEach((o, i) => { const st = { border: true, fill: i % 2 ? '#F6F9FA' : '#FFFFFF', valign: 'center' }; const nu = Object.assign({}, st, { align: 'center' });
+        n = add([{ v: o.c.inst, s: Object.assign({}, st, { b: 1 }) }, { v: '', s: st }, { v: '', s: st }, { v: o.c.setor, s: st }, { v: '', s: st }, { v: +o.c.pg || '', s: nu }, { v: o.d, s: nu }, { v: o.al, s: nu }, { v: o.g, s: nu }, { v: o.g, s: nu }, { v: '', s: nu }, { v: '', s: nu }], 18); merges.push(`A${n}:C${n}`, `D${n}:E${n}`, `J${n}:L${n}`); });
+      add([]);
+    }
+    // programação
+    n = add(fill('Programação dia a dia', { b: 1, sz: 12, color: '#FFFFFF', fill: '#344054', valign: 'center' }), 22); merges.push(`A${n}:${last}${n}`);
+    add(H.map(v => ({ v, s: { b: 1, color: '#FFFFFF', fill: '#475467', wrap: 1, align: 'center', valign: 'center', border: '#667085' } })), 32);
+    let mAnt = '', z = 0;
+    for (const { t, row, u, k } of K) {
+      const m = row.ds.slice(0, 7); if (m !== mAnt) { mAnt = m; z = 0; n = add(fill(MESES_N[+m.slice(5) - 1] + ' ' + m.slice(0, 4), { b: 1, color: '#344054', fill: '#E4EBEF', valign: 'center' }), 20); merges.push(`A${n}:${last}${n}`); }
+      const cor = corT[t.id]; const bg = z++ % 2 ? '#F6F9FA' : '#FFFFFF'; const base = { wrap: 1, border: true, fill: bg, valign: 'top' }; const cen = Object.assign({}, base, { align: 'center' });
+      const camp = k.itens.length ? k.itens.map(i => i.c ? `${campoNome(i.c)} — ${i.al} aluno(s) · ${i.pg}/grupo · ${i.g} grupo(s)` : '(campo não escolhido)').join('\n') : 'sem campo definido';
+      const stv = !k.itens.length ? 'SEM CAMPO' : k.falta ? 'FALTAM ' + k.falta : 'OK';
+      const stc = !k.itens.length ? { color: '#B54708', fill: '#FEF0C7' } : k.falta ? { color: '#B42318', fill: '#FEE4E2' } : { color: '#067647', fill: '#DCFAE6' };
+      const lin = Math.max(1, camp.split('\n').reduce((q, l) => q + Math.ceil(l.length / 66), 0), k.docs.reduce((q, d) => q + Math.ceil(d.length / 28), 0), Math.ceil(t.nome.length / 34), Math.ceil(((u.num ? 'UC ' + u.num + ' · ' : '') + u.nome).length / 30));
+      add([
+        { v: br(row.ds), s: Object.assign({}, base, { b: 1, thick: cor }) }, { v: WD[wd(row.ds)], s: cen }, { v: hm(row.a) + '–' + hm(row.b), s: cen },
+        { v: t.nome, s: Object.assign({}, base, { b: 1, color: cor, fill: clarear(cor, 0.9) }) }, { v: t.per || '', s: cen },
+        { v: (u.num ? 'UC ' + u.num + ' · ' : '') + u.nome, s: base }, { v: k.tot.n, s: cen },
+        { v: camp, s: Object.assign({}, base, k.itens.length ? {} : { i: 1, color: '#98A2B3' }) },
+        { v: k.need || '', s: Object.assign({}, cen, { b: 1 }) }, { v: k.need || '', s: Object.assign({}, cen, { b: 1 }) },
+        { v: k.docs.join('\n'), s: base }, { v: stv, s: Object.assign({}, cen, stc, { b: 1 }) }
+      ], Math.max(20, lin * 13 + 8));
+    }
+    const data = XLX.build({ name: 'Estágios', cols: [11, 6, 12, 34, 9, 32, 8, 60, 8, 11, 26, 12], rows, merges, freeze: 0 });
+    saveFile('Programação de estágios.xlsx', data);
   }
 });
 document.addEventListener('change', e => {
