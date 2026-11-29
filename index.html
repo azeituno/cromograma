@@ -304,6 +304,8 @@ tr.dimrow td{opacity:.6}.livrec{background:#f1f5f9;border-radius:999px;padding:3
 tr.apal td{background:#fff4ed}
 
 .aplist .apit{padding:2px 0}.aplist .apit.al{color:#b42318}
+
+.tutwrap{display:grid;grid-template-columns:minmax(0,3fr) minmax(240px,1fr);gap:14px;align-items:start}@media(max-width:900px){.tutwrap{grid-template-columns:1fr}}.tutcap{display:block;width:100%;text-align:left;margin:0 0 4px;padding:6px 8px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:#fff;font-size:13px;cursor:pointer}.tutcap:hover{background:#f0f9f9}.tutcap b{color:#b54708;margin-right:6px}
 </style></head>
 <body><header class="top"><button id="menuBtn" aria-label="Menu">☰</button><div class="brand"><div class="logo">📅</div><div>Cronograma de Cursos<small>Coordenação · turmas, docentes e salas</small></div></div><div id="sync"></div><div id="role"></div></header>
 <div class="shell"><aside id="side"></aside><main id="main"></main></div><div id="modal" class="hidden"></div><div id="toast"></div>
@@ -935,7 +937,7 @@ function render() {
   if (!V.mes) V.mes = (new Date().getFullYear() === +S.cfg.ano ? new Date().toISOString().slice(0, 7) : S.cfg.ano + '-02');
   if (!V.area) { const ts = Object.values(S.turmas); V.area = S.cfg.areas.find(a => ts.some(t => t.area === a)) || S.cfg.areas[0] || ''; }
   V.ano = V.ano || S.cfg.ano;
-  const f = { aprov: viewAprov, pctd: viewPctd, edu: viewEdu, livros: viewLivros, cursos: viewCursos, comites: viewComites, espacos: viewEspacos, eventos: viewEventos, acessos: viewAcessos, manual: viewManual, ajuda: viewManualC, rateio: viewRateio, meta: viewMeta, alunos: viewAlunos, conferencia: viewConferencia, cc: viewCC, inicio: viewInicio, cronograma: viewCronograma, agenda: viewAgenda, letivo: viewLetivo, mapa: viewMapa, turmas: viewTurmas, turma: canWrite() ? viewTurma : viewTurmaRO, area: viewCronograma, docentes: viewDocentes, calendario: viewCal, salas: viewSalas, horas: viewHoras, alertas: viewAlertas, dados: viewDados }[V.view] || viewInicio;
+  const f = { tutorial: viewTutorial, aprov: viewAprov, pctd: viewPctd, edu: viewEdu, livros: viewLivros, cursos: viewCursos, comites: viewComites, espacos: viewEspacos, eventos: viewEventos, acessos: viewAcessos, manual: viewManual, ajuda: viewManualC, rateio: viewRateio, meta: viewMeta, alunos: viewAlunos, conferencia: viewConferencia, cc: viewCC, inicio: viewInicio, cronograma: viewCronograma, agenda: viewAgenda, letivo: viewLetivo, mapa: viewMapa, turmas: viewTurmas, turma: canWrite() ? viewTurma : viewTurmaRO, area: viewCronograma, docentes: viewDocentes, calendario: viewCal, salas: viewSalas, horas: viewHoras, alertas: viewAlertas, dados: viewDados }[V.view] || viewInicio;
   try { m.innerHTML = f(); } catch (e) { console.error(e); m.innerHTML = '<div class="card empty">Não foi possível mostrar esta tela.</div>'; }
   document.documentElement.style.setProperty('--hh', document.querySelector('header').offsetHeight + 'px');
   if (V.hl) { const el = document.getElementById('r-' + V.hl); if (el) { el.classList.add('hl'); el.scrollIntoView({ block: 'center' }); } V.hl = ''; }
@@ -7134,6 +7136,20 @@ ACT.unFin = el => { const t = curT(); setOv(t, el.dataset.ds, { fin: undefined }
   MACT.fin = () => { setOv(t, ds, { fin: o.fin ? undefined : true, rep: undefined }); saveT(t); closeModal(); refresh(); toast(o.fin ? 'Voltou a ser aula' : 'Dia financeiro marcado'); };
   MACT.rep = () => { setOv(t, ds, { rep: o.rep ? undefined : true, fin: undefined }); saveT(t); closeModal(); refresh(); toast(o.rep ? 'Voltou a ser aula' : 'Dia de reposição marcado'); };
 }; }
+
+
+// ===== Tutorial em vídeo (gestão) =====
+const TUT_URL = 'https://azeituno.github.io/cromograma/tutorial/tutorial.mp4';
+const TUT_CAP = [["Começando", 20], ["Salas e centros de custo", 135], ["Docentes e escalas", 212], ["Calendário e dias não letivos", 313], ["Cadastrar uma turma", 464], ["Página da turma", 596], ["Unidades curriculares (UCs)", 728], ["Cronograma da turma", 924], ["Livros, kits e estoque educacional", 1180], ["Cronograma geral e consultas", 1262], ["Mapa de salas", 1368], ["Horas, 70×30 e rateio", 1480], ["Matrículas, meta e evasão", 1557], ["Conferência de UCs e alertas", 1637], ["PCTD — planejamento docente", 1706], ["Aproveitamento e transferências", 1817], ["Planilha, cópia de segurança e configurações", 1886]];
+function viewTutorial() {
+  const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  return `<div class="pagehead"><h1>Tutorial em vídeo</h1><p class="muted">Vídeo-aula completa de gestão (32 min): cada tela do sistema, passo a passo, com legendas. Clique numa parte para ir direto a ela.</p></div>
+  <div class="tutwrap"><div class="card" style="padding:8px"><video id="tutvid" controls preload="metadata" playsinline style="width:100%;border-radius:8px;background:#000" src="${TUT_URL}"></video>
+   <div class="small muted" style="margin-top:6px">Não abriu? <a href="${TUT_URL}" target="_blank" rel="noopener">Abrir o vídeo em outra aba</a>.</div></div>
+  <div class="card"><h3 style="margin:0 0 8px">Partes</h3>${TUT_CAP.map(([t, s], i) => `<button class="tutcap" data-act="tutGo" data-s="${s}"><b>${mmss(s)}</b> ${i + 1}. ${esc(t)}</button>`).join('')}</div></div>`;
+}
+ACT.tutGo = el => { const v = document.getElementById('tutvid'); if (!v) return; v.currentTime = +el.dataset.s; v.play && v.play().catch(() => {}); v.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+{ const i = NAV_ADM.findIndex(x => x[0] === 'manual'); NAV_ADM.splice(i < 0 ? NAV_ADM.length : i, 0, ['tutorial', 'Tutorial em vídeo', '▶']); ADM_VIEWS.add('tutorial'); }
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
