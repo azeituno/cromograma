@@ -300,6 +300,8 @@ tr.dimrow td{opacity:.6}.livrec{background:#f1f5f9;border-radius:999px;padding:3
 .pill.rep{background:#f4ebff;color:#6941c6}.row.fin{background:#fffaeb}
 
 .apbt tr.off td{color:var(--muted,#888)}.apbt tr.tot td{border-top:2px solid #cbd5e1;background:#f8fafc}.apbt select{max-width:300px}
+
+tr.apal td{background:#fff4ed}
 </style></head>
 <body><header class="top"><button id="menuBtn" aria-label="Menu">☰</button><div class="brand"><div class="logo">📅</div><div>Cronograma de Cursos<small>Coordenação · turmas, docentes e salas</small></div></div><div id="sync"></div><div id="role"></div></header>
 <div class="shell"><aside id="side"></aside><main id="main"></main></div><div id="modal" class="hidden"></div><div id="toast"></div>
@@ -1213,7 +1215,7 @@ function viewAlertas() {
   if (!L.length) return h + '<div class="card empty">Nenhum alerta. 🎉</div>';
   h += alBulkBar(L);
   h += `<div class="tw"><table><tr><th class="alck"><input type="checkbox" data-alall title="Selecionar todos da lista" onclick="event.stopPropagation()" ${L.length && L.slice(0, 800).filter(a => !CONF_TP.has(a.tp)).every(a => ALSEL.has(alSelK(a))) ? 'checked' : ''}></th><th>Data</th><th>Tipo</th><th>Turma</th><th>Detalhe</th><th>Situação</th></tr>`;
-  for (const a of L.slice(0, 800)) h += `<tr ${CONF_TP.has(a.tp) ? `data-go="conferencia"` : `data-open="${a.t.id}"`} data-ds="${a.row ? a.row.ds : ''}" style="cursor:pointer"><td class="alck" onclick="event.stopPropagation()">${CONF_TP.has(a.tp) ? '' : `<input type="checkbox" data-alsel="${esc(alSelK(a))}" ${ALSEL.has(alSelK(a)) ? 'checked' : ''}>`}</td><td class="nowrap">${a.row ? brs(a.row.ds) + ' ' + WD[a.row.w] : ''}</td><td><span class="at ${a.tp}">${ALT[a.tp]}</span></td><td class="small">${esc(a.t.nome)}</td><td class="small">${a.ok ? '<span style="color:#2563eb">✓ </span>' : ''}${esc(a.msg)}${a.ot && S.turmas[a.ot] ? ` <button class="sm alot" data-act="fixGo" data-t="${a.ot}" data-ds="${a.od || (a.row ? a.row.ds : '')}" data-f="${a.tp === 'inter' ? '' : a.tp}" title="Abrir ${esc(S.turmas[a.ot].nome)} neste dia">Abrir ${esc(S.turmas[a.ot].sigla || 'outra turma')} ›</button>` : ''}</td><td class="nowrap">${CONF_TP.has(a.tp) ? '<span class="small muted">na Conferência</span>' : a.ok ? `<span class="pill okv" title="${esc(alvInfo(a))}">✓ analisado</span> <button class="sm" data-act="alOkG" data-i="${ALERTS.indexOf(a)}" title="Voltar para pendente">↺</button>` : `<button class="sm" data-act="alOkG" data-i="${ALERTS.indexOf(a)}">✓ Analisado</button>`}</td></tr>`;
+  for (const a of L.slice(0, 800)) h += `<tr ${a.tp === 'aprov' ? `data-go="aprov"` : CONF_TP.has(a.tp) ? `data-go="conferencia"` : `data-open="${a.t.id}"`} data-ds="${a.row ? a.row.ds : ''}" style="cursor:pointer"><td class="alck" onclick="event.stopPropagation()">${CONF_TP.has(a.tp) ? '' : `<input type="checkbox" data-alsel="${esc(alSelK(a))}" ${ALSEL.has(alSelK(a)) ? 'checked' : ''}>`}</td><td class="nowrap">${a.row ? brs(a.row.ds) + ' ' + WD[a.row.w] : ''}</td><td><span class="at ${a.tp}">${ALT[a.tp]}</span></td><td class="small">${esc(a.t.nome)}</td><td class="small">${a.ok ? '<span style="color:#2563eb">✓ </span>' : ''}${esc(a.msg)}${a.ot && S.turmas[a.ot] ? ` <button class="sm alot" data-act="fixGo" data-t="${a.ot}" data-ds="${a.od || (a.row ? a.row.ds : '')}" data-f="${a.tp === 'inter' ? '' : a.tp}" title="Abrir ${esc(S.turmas[a.ot].nome)} neste dia">Abrir ${esc(S.turmas[a.ot].sigla || 'outra turma')} ›</button>` : ''}</td><td class="nowrap">${CONF_TP.has(a.tp) ? '<span class="small muted">na Conferência</span>' : a.ok ? `<span class="pill okv" title="${esc(alvInfo(a))}">✓ analisado</span> <button class="sm" data-act="alOkG" data-i="${ALERTS.indexOf(a)}" title="Voltar para pendente">↺</button>` : `<button class="sm" data-act="alOkG" data-i="${ALERTS.indexOf(a)}">✓ Analisado</button>`}</td></tr>`;
   if (L.length > 800) h += `<tr><td colspan="6" class="muted">… e mais ${L.length - 800}. Filtre por tipo.</td></tr>`;
   return h + '</table></div>';
 }
@@ -6879,7 +6881,8 @@ ACT.apIr = el => go('aprov', { apId: el.dataset.id });
 MANUAL.splice(Math.max(0, MANUAL.findIndex(s => s.id === 'meta') + 1), 0, { id: 'aprov', g: 'Gestão', t: 'Aproveitamento e transferências', who: 'ed', h: `
 <p>Para saber <b>em qual turma e a partir de quando</b> matricular um estudante que aproveitou estudos, ou para onde transferir um estudante. A tela só planeja: ativos, vagas e meta continuam sendo atualizados por você.</p>
 <p><b>Busca rápida — “Em qual turma matricular?”</b></p><ol class="msteps"><li>Digite o <b>curso</b> (ex.: Técnico em Enfermagem — a lista sugere os cursos cadastrados), a <b>UC</b> (número, ex.: 15, ou parte do nome), o <b>período</b> e a data em <b>UC começando a partir de</b>.</li><li>O sistema lista as turmas desse curso em que a UC começa depois da data, da mais próxima para a mais distante, com início e fim da UC, dias, horário, sala e docente. Marque <b>mostrar também as já iniciadas</b> para ver turmas em que a UC já começou (e quantas aulas o estudante perderia).</li></ol>
-<p><b>Plano do estudante</b> (quadro abaixo da busca)</p><ol class="msteps"><li>Com o curso preenchido, marque as <b>UCs</b> que o estudante vai cursar (ou <b>Marcar todas</b>).</li><li>Em <b>Já cursou (h)</b>, informe as horas que ele já tem da UC — ex.: UC 18 com 69 h e 29 h cursadas: ele é matriculado em <b>40 h</b>.</li><li>O sistema escolhe, para cada UC, a turma em que ela começa primeiro a partir da data (e do período), sem conflito de horário; troque a turma na lista se quiser. <b>Conclui as horas em</b> mostra quando ele completa as horas que faltam, frequentando desde o início da UC.</li><li>A última linha traz o <b>total de horas a matricular</b> e o término previsto. Informe o nome e a modalidade e clique em <b>Salvar plano</b>; os planos salvos ficam listados logo abaixo (<b>Abrir</b> carrega de novo).</li></ol>
+<p><b>Plano do estudante</b> (quadro abaixo da busca)</p><ol class="msteps"><li>Com o curso preenchido, marque as <b>UCs</b> que o estudante vai cursar (ou <b>Marcar todas</b>).</li><li>Em <b>Já cursou (h)</b>, informe as horas que ele já tem da UC — ex.: UC 18 com 69 h e 29 h cursadas: ele é matriculado em <b>40 h</b>.</li><li>O sistema escolhe, para cada UC, a turma em que ela começa primeiro a partir da data (e do período), sem conflito de horário; troque a turma na lista se quiser. <b>Conclui as horas em</b> mostra quando ele completa as horas que faltam, frequentando desde o início da UC.</li><li>A última linha traz o <b>total de horas a matricular</b> e o término previsto. Informe o nome e a modalidade e clique em <b>Salvar plano</b>; escolha também <b>Aproveitamento</b> ou <b>Transferência</b>.</li></ol>
+<p><b>Lista de aproveitamentos e transferências e aviso ao estudante</b></p><ol class="msteps"><li>Todos os planos salvos aparecem no quadro <b>👥 Aproveitamentos e transferências</b>, uma linha por UC, na ordem de início, com turma, horas e situação (começa em X dias, em andamento, concluída). Se o cronograma mudar, a data acompanha e aparece “data mudou”.</li><li>Quando a UC começa em até <b>7 dias</b> (ou já começou) e o estudante ainda não foi avisado, a linha fica destacada, o quadro mostra 🔔 e entra um alerta <b>Avisar estudante</b> em <span class="mpath">Alertas</span>.</li><li>Depois de avisar, marque <b>Avisado?</b> na linha (fica a data do aviso) e o alerta some. Use <b>só quem ainda não foi avisado</b> para filtrar.</li></ol>
 <p><b>Planejamento avançado</b> (opcional)</p><ol class="msteps"><li>Abra <span class="mpath">Aproveitamento e transferências</span> e clique em <b>+ Aproveitamento</b> ou <b>+ Transferência</b>.</li>
 <li>Informe o <b>nome</b>, a modalidade (<b>Bolsista — PSG</b> ou <b>Pagante — Comercial</b>) e o <b>curso pelo centro de custos</b>. Todas as turmas com o mesmo CC entram na busca.</li>
 <li>Na transferência, escolha a <b>turma de origem</b> e a <b>data</b>, e clique em <b>Marcar as UCs que faltam na turma de origem</b>.</li>
@@ -6982,10 +6985,7 @@ function apbPlanoHtml() {
   const turmas = [...new Set(P.L.filter(x => x.o).map(x => x.o.t.nome))];
   h += `<tr class="tot"><td></td><td><b>Total (${P.L.length} UC${P.L.length === 1 ? '' : 's'})</b></td><td class="num">${Math.round(totC * 10) / 10}</td><td class="num">${Math.round(totJ * 10) / 10}</td><td class="num"><b style="font-size:16px">${Math.round(tot * 10) / 10} h</b></td><td colspan="4">${fim ? 'término previsto em <b>' + br(fim) + '</b>' : ''}${turmas.length ? `<div class="small muted">${turmas.length} turma(s): ${turmas.map(esc).join(', ')}</div>` : ''}</td></tr></table></div>
    <div class="bar" style="margin:8px 0 0"><button class="sm" data-act="apbTodas">Marcar todas</button><button class="sm" data-act="apbLimpa">Limpar</button><span class="grow"></span>
-   ${canWrite() && P.L.length ? `<input placeholder="Nome do estudante" data-apb="apbNome" value="${esc(V.apbNome || '')}" style="width:220px"><select data-apb="apbMod"><option value="PSG" ${V.apbMod !== 'COM' ? 'selected' : ''}>Bolsista (PSG)</option><option value="COM" ${V.apbMod === 'COM' ? 'selected' : ''}>Pagante (Comercial)</option></select><button class="pri" data-act="apbSalvar">Salvar plano</button>` : ''}</div>`;
-  // planos salvos
-  const SV = APL().filter(x => x.tipo === 'busca');
-  if (SV.length) h += `<h4 style="margin:14px 0 6px">Planos salvos</h4><div class="tw"><table class="plain"><tr><th>Estudante</th><th>Curso</th><th class="num">Horas a matricular</th><th>Salvo em</th><th></th></tr>${SV.sort((a, b) => a.nome.localeCompare(b.nome)).map(x => `<tr><td><b>${esc(x.nome)}</b> <span class="small muted">${x.mod === 'COM' ? 'Comercial' : 'PSG'}</span></td><td>${esc(x.curso)}${x.per ? ' · ' + esc(x.per) : ''}</td><td class="num">${x.tot != null ? x.tot + ' h' : ''}</td><td>${br(x.em)}</td><td class="nowrap"><button class="sm" data-act="apbAbrir" data-id="${x.id}">Abrir</button>${canWrite() ? ` <button class="sm dng" data-act="apbDel" data-id="${x.id}">✕</button>` : ''}</td></tr>`).join('')}</table></div>`;
+   ${canWrite() && P.L.length ? `<select data-apb="apbTp"><option value="aprov" ${V.apbTp !== 'transf' ? 'selected' : ''}>Aproveitamento</option><option value="transf" ${V.apbTp === 'transf' ? 'selected' : ''}>Transferência</option></select><input placeholder="Nome do estudante" data-apb="apbNome" value="${esc(V.apbNome || '')}" style="width:220px"><select data-apb="apbMod"><option value="PSG" ${V.apbMod !== 'COM' ? 'selected' : ''}>Bolsista (PSG)</option><option value="COM" ${V.apbMod === 'COM' ? 'selected' : ''}>Pagante (Comercial)</option></select><button class="pri" data-act="apbSalvar">Salvar plano</button>` : ''}</div>`;
   return h + '</div>';
 }
 document.addEventListener('change', e => { const el = e.target; if (!el.dataset || !el.dataset.apbs) return; const SEL = V.apbSel = V.apbSel || {}; const k = el.dataset.k; const s = SEL[k] = SEL[k] || {};
@@ -6997,13 +6997,53 @@ Object.assign(ACT, {
     const P = apbPlano(); const tot = Math.round(P.L.reduce((s, x) => s + x.falta, 0) * 10) / 10;
     const ex = APL().find(x => x.tipo === 'busca' && apNorm(x.nome) === apNorm(nome) && apNorm(x.curso) === apNorm(V.apbC));
     const rec = ex || { id: uid('ap'), tipo: 'busca', sit: 'Aguardando turma' }; Object.assign(rec, { nome, mod: V.apbMod || 'PSG', curso: V.apbC, per: V.apbP || '', de: V.apbD || HOJE, sel: clone(V.apbSel || {}), tot, em: HOJE,
-      itens: P.L.map(x => ({ uc: (x.c.num ? 'UC ' + x.c.num + ' · ' : '') + x.c.nome, ch: x.c.ch, cur: x.cur, falta: x.falta, tid: x.o ? x.o.t.id : '', ini: x.o ? x.o.ini : '', fim: x.o ? (x.conclui || x.o.fim) : '' })) });
-    if (!ex) APL().push(rec); saveCfg(); toast('Plano de ' + nome + ' salvo (' + tot + ' h)'); render(); },
-  apbAbrir: el => { const x = apGet(el.dataset.id); if (!x) return; Object.assign(V, { apbC: x.curso, apbP: x.per, apbD: x.de, apbSel: clone(x.sel || {}), apbNome: x.nome, apbMod: x.mod, apbU: '' }); render(); window.scrollTo(0, 0); },
-  apbDel: el => { const x = apGet(el.dataset.id); if (!x) return; askConfirm(`Excluir o plano de <b>${esc(x.nome)}</b>?`, () => { S.cfg.aprov = APL().filter(y => y.id !== x.id); saveCfg(); closeModal(); render(); }, 'Excluir'); }
+      tp2: V.apbTp || 'aprov', itens: P.L.map(x => { const tid = x.o ? x.o.t.id : ''; const old = (rec.itens || []).find(i => i.k === x.c.k && i.tid === tid); return { k: x.c.k, uc: (x.c.num ? 'UC ' + x.c.num + ' · ' : '') + x.c.nome, ch: x.c.ch, cur: x.cur, falta: x.falta, tid, ini: x.o ? x.o.ini : '', fim: x.o ? (x.conclui || x.o.fim) : '', av: old ? old.av : '' }; }) });
+    if (!ex) APL().push(rec); saveCfg(); toast('Plano de ' + nome + ' salvo (' + tot + ' h)'); refresh(); },
+  apbAbrir: el => { const x = apGet(el.dataset.id); if (!x) return; Object.assign(V, { apbTp: x.tp2 || 'aprov', apbC: x.curso, apbP: x.per, apbD: x.de, apbSel: clone(x.sel || {}), apbNome: x.nome, apbMod: x.mod, apbU: '' }); render(); window.scrollTo(0, 0); },
+  apbDel: el => { const x = apGet(el.dataset.id); if (!x) return; askConfirm(`Excluir o plano de <b>${esc(x.nome)}</b>?`, () => { S.cfg.aprov = APL().filter(y => y.id !== x.id); saveCfg(); closeModal(); refresh(); }, 'Excluir'); }
 });
 { const ab0 = apBusca; apBusca = function () { let h = ab0(); if (!V.apbU) h = h.replace(/<p class="small muted" style="margin:6px 0 0">Informe o curso e a UC[\s\S]*?<\/p>/, `<p class="small muted" style="margin:6px 0 0">Informe a UC para ver as turmas em que ela começa, ou monte o plano completo do estudante no quadro abaixo.</p>`); return h + apbPlanoHtml(); }; }
 // a lista antiga não mostra os planos da busca
+
+// ===== Lista de aproveitamentos e transferências + aviso ao estudante =====
+const AP_AVISO = 7; // dias antes do início da UC
+function apItensVivos() {
+  const L = [];
+  for (const x of APL().filter(y => y.tipo === 'busca' && y.sit !== 'Desistiu')) for (const it of x.itens || []) {
+    const t = S.turmas[it.tid]; const o = t && R[t.id] && it.k ? apbOpcao(t, it.k) : null;
+    const ini = o ? o.ini : it.ini, fim = o ? o.fim : it.fim; L.push({ x, it, t, ini, fim, mudou: !!(o && it.ini && o.ini !== it.ini) });
+  }
+  return L.sort((a, b) => String(a.ini || '9').localeCompare(String(b.ini || '9')) || a.x.nome.localeCompare(b.x.nome));
+}
+const apAvisar = z => !z.it.av && z.ini && z.fim >= HOJE && apDias(HOJE, z.ini) <= AP_AVISO;
+function apListaHtml() {
+  const L = apItensVivos(); if (!L.length) return '';
+  const q = apNorm(V.aplQ || ''), so = !!V.aplPend;
+  const F = L.filter(z => (!q || apNorm(z.x.nome).includes(q) || apNorm(z.x.curso).includes(q)) && (!so || !z.it.av));
+  const pend = L.filter(apAvisar);
+  let h = `<div class="card"><h3 style="margin:0 0 6px">👥 Aproveitamentos e transferências</h3>
+   ${pend.length ? `<div class="banner" style="margin:0 0 8px">🔔 <b>${pend.length}</b> estudante(s) começam UC nos próximos ${AP_AVISO} dias (ou já começaram) e ainda <b>não foram avisados</b>.</div>` : ''}
+   <div class="bar filters" style="margin:0 0 6px"><input placeholder="Buscar estudante ou curso" value="${esc(V.aplQ || '')}" data-apl="aplQ" style="min-width:220px"><label class="chk small"><input type="checkbox" data-apl="aplPend" ${so ? 'checked' : ''}> só quem ainda não foi avisado</label></div>
+   <div class="tw"><table class="plain"><tr><th>Estudante</th><th>Tipo</th><th>Curso</th><th>UC</th><th>Turma</th><th>Início da UC</th><th class="num">Horas</th><th>Avisado?</th><th></th></tr>`;
+  for (const z of F) {
+    const d = z.ini ? apDias(HOJE, z.ini) : null; const al = apAvisar(z);
+    const st = !z.ini ? '<span style="color:var(--red)">sem turma</span>' : z.fim < HOJE ? '<span class="muted">concluída</span>' : d < 0 ? '<span style="color:var(--amb)">em andamento</span>' : d === 0 ? '<b>começa hoje</b>' : `em ${d} dia(s)`;
+    h += `<tr class="${al ? 'apal' : ''}"><td><b>${esc(z.x.nome)}</b><div class="small muted">${z.x.mod === 'COM' ? 'Comercial' : 'PSG'}</div></td><td class="small">${z.x.tp2 === 'transf' ? 'Transferência' : 'Aproveitamento'}</td><td class="small">${esc(z.x.curso || '')}</td>
+     <td class="small">${esc(z.it.uc)}</td><td class="small">${z.t ? `<a class="link" data-open="${z.t.id}">${esc(z.t.nome)}</a> · ${esc(z.t.per || '')}` : '—'}</td>
+     <td>${z.ini ? br(z.ini) : '—'}<div class="small">${st}${z.mudou ? ' <span style="color:var(--amb)" title="A data mudou desde que o plano foi salvo">· data mudou</span>' : ''}</div></td><td class="num">${z.it.falta}</td>
+     <td class="small">${canWrite() ? `<label class="chk"><input type="checkbox" data-apav="${z.x.id}" data-k="${esc(z.it.k || '')}" data-tid="${esc(z.it.tid || '')}" ${z.it.av ? 'checked' : ''}> ${z.it.av ? 'avisado em ' + br(z.it.av) : al ? '<b style="color:var(--red)">avisar</b>' : 'não'}</label>` : (z.it.av ? 'avisado em ' + br(z.it.av) : 'não')}</td>
+     <td class="nowrap"><button class="sm" data-act="apbAbrir" data-id="${z.x.id}" title="Abrir o plano">Abrir</button>${canWrite() ? ` <button class="sm dng" data-act="apbDel" data-id="${z.x.id}" title="Excluir o plano do estudante">✕</button>` : ''}</td></tr>`;
+  }
+  if (!F.length) h += '<tr><td colspan="9" class="muted">Nada neste filtro.</td></tr>';
+  return h + '</table></div></div>';
+}
+document.addEventListener('change', e => { const el = e.target; if (!el.dataset) return;
+  if (el.dataset.apl) { V[el.dataset.apl] = el.type === 'checkbox' ? el.checked : el.value; return render(); }
+  if (el.dataset.apav) { const x = apGet(el.dataset.apav); if (!x) return; const it = (x.itens || []).find(i => (i.k || '') === el.dataset.k && (i.tid || '') === el.dataset.tid); if (!it) return; it.av = el.checked ? HOJE : ''; saveCfg(); refresh(); toast(el.checked ? x.nome + ' marcado(a) como avisado(a)' : 'Aviso desmarcado'); } });
+{ const ab1 = apBusca; apBusca = function () { const h = ab1(); const i = h.indexOf('<div class="card"><h3 style="margin:0 0 4px">📋 Plano do estudante'); const L = apListaHtml(); return i < 0 ? h + L : h.slice(0, i) + L + h.slice(i); }; }
+{ const ca = confAlerts; confAlerts = function () { ca(); if (!canWrite()) return; for (const z of apItensVivos()) if (apAvisar(z) && z.t) { const d = apDias(HOJE, z.ini);
+    ALERTS.push({ tp: 'aprov', t: z.t, row: null, msg: `Avisar ${z.x.nome} (${z.x.tp2 === 'transf' ? 'transferência' : 'aproveitamento'}): ${z.it.uc} ${d > 0 ? 'começa em ' + br(z.ini) + ' (em ' + d + ' dia(s))' : d === 0 ? 'começa hoje' : 'começou em ' + br(z.ini)} na turma ${z.t.nome}` }); } }; }
+ALT.aprov = 'Avisar estudante'; ALTL.aprov = 'Estudante de aproveitamento ou transferência que começa uma UC em até 7 dias e ainda não foi avisado (marque “Avisado” em Aproveitamento e transferências)';
 
 // ===== Acesso ao PCTD no cadastro do docente (Docentes e escalas): e-mail + senha =====
 // A senha fica guardada no cadastro (visível só para administradores) para ajudar o docente; não vai para a consulta pública.
