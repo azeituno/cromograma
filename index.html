@@ -1407,6 +1407,7 @@ function editDoc(id) {
     w.esc = {}; document.querySelectorAll('#modal [data-esc]').forEach(i => { if (i.value.trim()) w.esc[i.dataset.esc] = i.value.trim(); });
     const em = document.querySelector('#modal [data-escmodo]:checked'); if (em) { w.__modo = em.value; w.__de = (document.querySelector('#modal [data-escde]') || {}).value || ''; }
     document.querySelectorAll('#modal [data-fk]').forEach(i => { w.fer[+i.dataset.i][i.dataset.fk] = i.value; });
+    (w.fer || []).forEach(f => { if (f.ini && +f.dias > 0) f.fim = addD(f.ini, Math.round(+f.dias) - 1); });
   };
   MCTX = { ok: () => {
     read(); const old = d.nome;
@@ -7139,10 +7140,11 @@ ACT.unFin = el => { const t = curT(); setOv(t, el.dataset.ds, { fin: undefined }
   MACT.rep = () => { setOv(t, ds, { rep: o.rep ? undefined : true, fin: undefined }); saveT(t); closeModal(); refresh(); toast(o.rep ? 'Voltou a ser aula' : 'Dia de reposição marcado'); };
 }; }
 // Férias/afastamentos: início + dias → fim calculado (e fim → dias)
-document.addEventListener('input', e => { const el = e.target; if (!el.dataset || !el.dataset.fk || !el.closest('#modal')) return; const i = el.dataset.i;
+const ferCalc = e => { const el = e.target; if (!el.dataset || !el.dataset.fk || !el.closest('#modal')) return; const i = el.dataset.i;
   const q = k => document.querySelector(`#modal [data-fk="${k}"][data-i="${i}"]`); const ini = q('ini'), dias = q('dias'), fim = q('fim'); if (!ini || !dias || !fim) return;
   if ((el.dataset.fk === 'ini' || el.dataset.fk === 'dias') && ini.value && +dias.value > 0) fim.value = addD(ini.value, Math.round(+dias.value) - 1);
-  else if (el.dataset.fk === 'fim' && ini.value && fim.value && fim.value >= ini.value) dias.value = Math.round((Dms(fim.value) - Dms(ini.value)) / 864e5) + 1; });
+  else if (el.dataset.fk === 'fim' && ini.value && fim.value && fim.value >= ini.value) dias.value = Math.round((Dms(fim.value) - Dms(ini.value)) / 864e5) + 1; };
+['input', 'change', 'keyup', 'blur'].forEach(ev => document.addEventListener(ev, ferCalc, true));
 
 
 // ===== Tutorial em vídeo (gestão) =====
