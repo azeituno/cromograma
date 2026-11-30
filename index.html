@@ -7431,6 +7431,14 @@ function docResumoUC(n) {
 function ucSemDocHtml(t, i) { const r = R[t.id]; if (!r) return ''; const L = r.aulas.filter(a => a.ds >= HOJE && !a.fin && !(a.docs || []).filter(Boolean).length && (a.parts ? a.parts.some(p => p.ui === i) : a.ui === i)); if (!L.length) return '';
   return `<div class="small" style="color:var(--red);margin-top:3px;font-weight:600" title="Aulas de hoje em diante sem nenhum docente">⚠ ${L.length} aula(s) sem docente${L.length > 1 ? ' (' + br(L[0].ds).slice(0, 5) + ' a ' + br(L[L.length - 1].ds).slice(0, 5) + ')' : ' (' + br(L[0].ds).slice(0, 5) + ')'}</div>`; }
 { const s = MANUAL.find(x => x.id === 'alertas'); if (s) s.h += `<div class="mbox tip"><b>Na escolha de docentes</b> A lista mostra, ao lado do nome: <i>ocupado</i> (outra aula no mesmo horário), <i>férias/afast.</i>, <i>fora da escala</i> e <i>carga do dia ocupada (x de y h)</i>, sempre com as outras aulas dele no dia — ex.: “manhã: ENF 27 I”. Nos docentes da UC (tabela de UCs), o resumo vale para todas as aulas da UC de hoje em diante. Na tabela de UCs aparece “⚠ N aula(s) sem docente” abaixo dos docentes.</div>`; }
+// Lista de turmas e topo da turma: pílula "N aulas sem docente"
+const semDocAulas = t => { const r = R[t.id]; return r ? r.aulas.filter(a => a.ds >= HOJE && !a.fin && !(a.docs || []).filter(Boolean).length) : []; };
+const semDocPill = t => { const L = semDocAulas(t); return L.length ? `<span class="pill bad" data-open="${t.id}" data-ds="${L[0].ds}" style="cursor:pointer" title="Aulas de hoje em diante sem nenhum docente — clique para ir à primeira">⚠ ${L.length} aula${L.length > 1 ? 's' : ''} sem docente</span>` : ''; };
+{ const vl = viewTurmas; viewTurmas = function () { let h = vl();
+  return h.replace(/<div class="tcard" data-open="([^"]+)">([\s\S]*?)(?=<div class="tcard"|<\/div>\s*<h2>|$)/g, (m, id) => { const t = S.turmas[id]; if (!t) return m; const p = semDocPill(t); if (!p) return m;
+    return m.replace(/(<span class="pill">(?:\d+ UCs|sem UCs)<\/span>)/, '$1' + p).replace('<span class="pill ok">sem alertas</span>', ''); }); }; }
+{ const vt = viewTurma; viewTurma = function () { let h = vt(); const t = S.turmas[V.tid]; if (!t || !R[t.id]) return h; const p = semDocPill(t); if (!p) return h;
+  return h.replace(/(<span class="pill">Término previsto: <b>[^<]*<\/b>[^<]*<\/span>)/, '$1' + p); }; }
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
