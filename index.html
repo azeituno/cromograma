@@ -1221,7 +1221,7 @@ function viewHoras() {
 
 // ---------- Alertas ----------
 function viewAlertas() {
-  const tps = ['ucc', 'enc', 'exc', 'conf', 'inter', 'fer', 'comp', 'desl', 'esc', 'sala', 'cad', 'uc', 'desm', 'cdia', 'liv', 'pctd', 'cc', 'sit'];
+  const tps = ['ucc', 'enc', 'exc', 'conf', 'inter', 'fer', 'comp', 'desl', 'esc', 'sala', 'cad', 'uc', 'desm', 'cdia', 'sdoc', 'liv', 'pctd', 'cc', 'sit'];
   const nOk = ALERTS.filter(a => a.ok).length, nPe = ALERTS.length - nOk;
   const AL = ALERTS.filter(a => V.alOk === 'ok' ? a.ok : V.alOk === 'all' ? true : !a.ok);
   const cnt = {}; for (const a of AL) cnt[a.tp] = (cnt[a.tp] || 0) + 1;
@@ -1658,7 +1658,7 @@ function viewInicio() {
    <div class="kpis"><div class="kpi"><b>${ts.length}</b><span>turmas cadastradas</span></div><div class="kpi"><b>${ativasMes}</b><span>turmas com aula em ${MESESL[+mesAtual.slice(5) - 1].toLowerCase()}</span></div><div class="kpi"><b>${aulasMes}</b><span>aulas no mês</span></div><div class="kpi"><b>${S.docentes.length}</b><span>docentes</span></div>${canWrite() ? `<div class="kpi ${ALERTS.length ? 'bad' : ''}" data-go="alertas" style="cursor:pointer"><b>${ALERTS.filter(a => a.tp !== 'sit' && !a.ok).length}</b><span>alertas para revisar${ALERTS.some(a => a.ok) ? ` · <span style="color:#2563eb">${ALERTS.filter(a => a.ok).length} analisados</span>` : ''}</span></div>` : ''}</div>`;
   h += pubCard();
   if (canWrite()) h += `<div class="quick" style="margin-bottom:12px"><div class="qcard" data-act="newT"><span class="ic big">+</span><div><b>Cadastrar nova turma</b><div class="small muted">gera o cronograma na hora</div></div></div><div class="qcard" data-go="rateio"><span class="ic big">%</span><div><b>Rateio do mês</b><div class="small muted">CH sala e CH 4060 por centro de custo</div></div></div><div class="qcard" data-go="cc"><span class="ic big">$</span><div><b>Centros de custo</b><div class="small muted">${(S.cfg.cc || []).length} cadastrados</div></div></div></div>`;
-  if (canWrite()) h += `<div class="card"><h2 style="margin-top:0">Painel de alertas</h2><div class="alpanel">${[['conf', 'Docente em 2 turmas no mesmo horário', 'vermelho'], ['fer', 'Docente em férias/afastamento', 'rosa'], ['esc', 'Docente fora da escala', 'verde'], ['sala', 'Sala com duas turmas', 'laranja'], ['cad', 'Docente sem cadastro', ''], ['uc', 'UC com aulas a mais', ''], ['cc', 'Turma sem centro de custo', '']].map(([k, l]) => `<div class="alrow" data-go="alertas" data-altp="${k}"><span class="at ${k}">${ALT[k]}</span><span class="grow">${l}</span><b>${cnt[k] || 0}</b></div>`).join('')}</div></div>`;
+  if (canWrite()) h += `<div class="card"><h2 style="margin-top:0">Painel de alertas</h2><div class="alpanel">${[['conf', 'Docente em 2 turmas no mesmo horário', 'vermelho'], ['fer', 'Docente em férias/afastamento', 'rosa'], ['esc', 'Docente fora da escala', 'verde'], ['sala', 'Sala com duas turmas', 'laranja'], ['sdoc', 'Aulas sem docente alocado', ''], ['cdia', 'Docente com a carga do dia ocupada', ''], ['cad', 'Docente sem cadastro', ''], ['uc', 'UC com aulas a mais', ''], ['cc', 'Turma sem centro de custo', '']].map(([k, l]) => `<div class="alrow" data-go="alertas" data-altp="${k}"><span class="at ${k}">${ALT[k]}</span><span class="grow">${l}</span><b>${cnt[k] || 0}</b></div>`).join('')}</div></div>`;
   h += `<div class="cols2"><div class="card"><div class="bar" style="margin:0 0 8px"><h2 class="grow" style="margin:0">${prox === HOJE ? 'Aulas de hoje' : 'Próximo dia com aula'}</h2><span class="pill">${prox ? WDL[wd(prox)] + ', ' + br(prox) : ''}</span></div>`;
   if (prox) {
     const L = (IDX[prox] || []).slice().sort((a, b) => a.row.a - b.row.a);
@@ -7398,6 +7398,15 @@ Object.assign(ALT, { cdia: 'Carga do dia' }); Object.assign(ALTL, { cdia: 'Docen
 if (typeof FIX_NOME !== 'undefined') { FIX_NOME.cdia = 'Carga do dia'; FIX_DICA.cdia = 'O docente já usou as horas da escala do dia em outra aula. Troque o docente de uma das aulas ou ajuste a escala dele em Docentes e escalas.'; }
 { const s = MANUAL.find(x => x.id === 'cad-uc'); if (s) s.h += `<div class="mbox tip"><b>Docente principal</b> Na coluna <b>Docente principal</b> (ao lado do Desmembramento) escolha o docente de referência da UC. É só informação: não muda os docentes do cronograma, as horas nem o rateio.</div>`; }
 { const s = MANUAL.find(x => x.id === 'alertas'); if (s) s.h += `<div class="mbox tip"><b>Alerta Carga do dia</b> Aparece quando o docente tem mais horas de aula no dia do que a escala daquele dia — ex.: escala de 4 h à tarde e ele também está numa aula de manhã. Ao escolher docentes, a lista mostra “carga do dia ocupada (4 de 4 h)”.</div>`; }
+// ===== Alerta: turma com aulas sem docente alocado (de hoje em diante), agrupado por UC =====
+{ const ca = confAlerts; confAlerts = function () { ca(); if (!canWrite()) return;
+  for (const t of Object.values(S.turmas)) { const r = R[t.id]; if (!r) continue; const G = {};
+    for (const row of r.aulas) { if (row.ds < HOJE || row.fin || (row.docs || []).filter(Boolean).length) continue; const k = row.parts ? 'p' : row.ui; (G[k] = G[k] || []).push(row); }
+    for (const [k, L] of Object.entries(G)) { const u = k === 'p' ? null : r.units[+k]; const nm = u ? (u.num ? 'UC ' + u.num + ' · ' : '') + (u.nome || '') : 'aulas divididas entre UCs';
+      ALERTS.push({ tp: 'sdoc', t, row: L[0], msg: `Sem docente alocado: ${nm} — ${L.length} aula(s)${L.length > 1 ? ' de ' + br(L[0].ds) + ' a ' + br(L[L.length - 1].ds) : ' em ' + br(L[0].ds)}` }); } } }; }
+Object.assign(ALT, { sdoc: 'Sem docente' }); Object.assign(ALTL, { sdoc: 'Turma com aulas sem docente alocado (de hoje em diante), por UC' });
+if (typeof FIX_NOME !== 'undefined') { FIX_NOME.sdoc = 'Sem docente'; FIX_DICA.sdoc = 'Escolha os docentes da UC na tabela de UCs (vale para todas as aulas) ou só nas aulas indicadas, clicando nos docentes da aula.'; }
+{ const s = MANUAL.find(x => x.id === 'alertas'); if (s) s.h += `<div class="mbox tip"><b>Alerta Sem docente</b> Aparece para cada UC que tem aulas de hoje em diante sem nenhum docente, com a quantidade de aulas e as datas. Clique para ir à primeira aula; resolva escolhendo os docentes da UC (tabela de UCs) ou da aula.</div>`; }
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
