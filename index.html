@@ -308,6 +308,8 @@ tr.apal td{background:#fff4ed}
 .tutwrap{display:grid;grid-template-columns:minmax(0,3fr) minmax(240px,1fr);gap:14px;align-items:start}@media(max-width:900px){.tutwrap{grid-template-columns:1fr}}.tutcap{display:block;width:100%;text-align:left;margin:0 0 4px;padding:6px 8px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:#fff;font-size:13px;cursor:pointer}.tutcap:hover{background:#f0f9f9}.tutcap b{color:#b54708;margin-right:6px}
 
 .estab td{vertical-align:top}.estab tr.mrow td{background:#f1f5f9}.estab tr.esfalta td{background:#fff5f4}.estab select.esdoc{display:block;margin:0 0 3px;max-width:260px;font-size:12px}.estab .esci{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:3px}.estab .esci select{max-width:280px;font-size:12px}
+
+.eqs{border:1px solid var(--line,#e5e7eb);border-left:4px solid #1a8c8c;border-radius:8px;padding:8px 10px;margin:0 0 8px;background:#fbfdfd}
 </style></head>
 <body><header class="top"><button id="menuBtn" aria-label="Menu">☰</button><div class="brand"><div class="logo">📅</div><div>Cronograma de Cursos<small>Coordenação · turmas, docentes e salas</small></div></div><div id="sync"></div><div id="role"></div></header>
 <div class="shell"><aside id="side"></aside><main id="main"></main></div><div id="modal" class="hidden"></div><div id="toast"></div>
@@ -1179,7 +1181,7 @@ function viewSalas() {
 // ---------- Horas ----------
 function viewHoras() {
   const ano = +V.ano || S.cfg.ano; const H = horasDocentes(S, ano);
-  let h = `<h1>Horas dos docentes</h1><div class="tabs">${[['resumo', 'Resumo por mês'], ['70', '70 × 30'], ['turma', 'Por turma']].map(([k, l]) => `<button class="${V.sub === k ? 'on' : ''}" data-set="sub" data-v="${k}">${l}</button>`).join('')}<span class="grow"></span><span class="small muted" style="align-self:center">Ano</span><input type="number" style="width:90px" data-in="ano" value="${ano}"></div>`;
+  let h = `<h1>Horas dos docentes</h1><div class="tabs">${[['resumo', 'Resumo por mês'], ['70', '70 × 30'], ['eq', 'Equilíbrio 70×30 (sugestões)'], ['turma', 'Por turma']].map(([k, l]) => `<button class="${V.sub === k ? 'on' : ''}" data-set="sub" data-v="${k}">${l}</button>`).join('')}<span class="grow"></span><span class="small muted" style="align-self:center">Ano</span><input type="number" style="width:90px" data-in="ano" value="${ano}"></div>`;
   const docs = S.docentes.slice().sort((a, b) => a.nome.localeCompare(b.nome)).filter(d => docOk(d.nome));
   h += docMultiSel();
   if (V.sub === 'resumo') {
@@ -1194,6 +1196,7 @@ function viewHoras() {
     return h + '</table></div><p class="small muted">Horas em aula = dias de aula do docente × horas da aula da turma (inclui aulas EAD). Disponível = escala da semana nos dias letivos e “sem aula (conta carga)”, descontando feriados, emendas, férias e afastamentos.</p>';
   }
   if (V.sub === '70') return h + view70(ano, H, docs);
+  if (V.sub === 'eq') return h.replace(docMultiSel(), '') + viewEquilibrio(ano, H);
   if (V.sub === 'turma') {
     h += `<div class="tw"><table><tr><th>Docente</th><th>Área</th><th>Turma</th>${MESES.map(m => `<th class="num">${m}</th>`).join('')}<th class="num">Total</th><th>Centro de custo</th></tr>`;
     for (const n of Object.keys(H).sort().filter(docOk)) for (const [tid, m] of Object.entries(H[n].t)) {
@@ -1403,6 +1406,7 @@ function editDoc(id) {
   const w = clone(d);
   const draw = () => {
     modal(`<h2>Docente</h2><div class="grid"><label class="f w2">Nome<input data-dk="nome" value="${esc(w.nome)}"></label><label class="f w2">Função<input data-dk="funcao" value="${esc(w.funcao)}"></label><label class="f">Carga contratual (h/semana)<input type="number" data-dk="carga" value="${esc(w.carga ?? '')}"></label></div>
+    <div style="margin-top:8px"><span class="small"><b>Área(s) do docente</b> <span class="muted">— usada na análise de equilíbrio do 70×30</span></span><div class="bar" style="margin-top:4px;gap:4px 12px;flex-wrap:wrap">${S.cfg.areas.map(a => `<label class="chk small"><input type="checkbox" data-darea value="${esc(a)}" ${(w.areas || []).includes(a) ? 'checked' : ''}> ${esc(a)}</label>`).join('')}</div></div>
     <div class="escver" style="margin-top:8px"><label class="chk"><input type="checkbox" data-dconv ${w.convite ? 'checked' : ''}><span><b>Carta convite</b> — não entra no rateio</span></label>
      <div class="bar" style="margin-top:6px;gap:8px"><span class="small"><b>Desligamento:</b> a partir de</span><input type="date" data-ddesl value="${esc(w.desl || '')}" style="width:auto"><span class="small muted">Deixa de contar carga, sai das escolhas e aulas depois dessa data geram alerta. Tudo antes continua registrado.</span>${w.desl ? '<button class="sm" data-m="deslLimpa">Reativar</button>' : ''}</div></div>
     ${typeof docAcessoHtml === 'function' ? docAcessoHtml(w) : ''}
@@ -1419,6 +1423,7 @@ function editDoc(id) {
     const em = document.querySelector('#modal [data-escmodo]:checked'); if (em) { w.__modo = em.value; w.__de = (document.querySelector('#modal [data-escde]') || {}).value || ''; }
     document.querySelectorAll('#modal [data-fk]').forEach(i => { w.fer[+i.dataset.i][i.dataset.fk] = i.value; });
     (w.fer || []).forEach(f => { if (f.ini && +f.dias > 0) f.fim = addD(f.ini, Math.round(+f.dias) - 1); });
+    if (document.querySelector('#modal [data-darea]')) w.areas = [...document.querySelectorAll('#modal [data-darea]:checked')].map(c => c.value);
   };
   MCTX = { ok: () => {
     read(); const old = d.nome;
@@ -7497,6 +7502,77 @@ function cronPlanXls() {
 ACT.cronPlanXls = () => cronPlanXls();
 { const vp = viewCronogramaPlanilha; viewCronogramaPlanilha = function () { const h = vp();
   return h.replace(/(<label class="chip [^"]*" data-set="cAno"[^>]*>Ano inteiro<\/label>)/, '$1<span class="grow"></span><button class="pri" data-act="cronPlanXls" title="Baixa esta planilha em Excel, com os filtros da tela">⬇ Baixar planilha</button>'); }; }
+
+// ===== Equilíbrio do 70×30 por área: análise e sugestões de troca entre docentes =====
+const docAreas = d => (d && d.areas) || [];
+function eqHorasAula(row, nome) { const iv = docIv(row, nome); const fr = row.b > row.a ? (iv[1] - iv[0]) / (row.b - row.a) : 1; return row.h * fr * (row.sh && row.sh[nome] != null ? row.sh[nome] : 1); }
+function eqLivre(nome, row, tid) {
+  const d = DOCMAP[nome]; if (!d) return false; const ds = row.ds, a = row.a, b = row.b;
+  if ((row.docs || []).includes(nome)) return false;
+  if (busyInfo(ds, a, b, tid).doc[nome]) return false; if (inFerias(d, ds) || deslDe(d, ds) || compDe(d, ds, a, b)) return false;
+  if (escalaCheck(d, wd(ds), a, b, ds)) return false; const cd = cargaDiaUso(nome, ds, tid, a, b); if (cd && cd.usado + (b - a) / 60 > cd.esc + 0.01) return false;
+  return true;
+}
+function eqCalc(ano, H) {
+  const area = V.eqA || ''; const mi = V.eqM != null ? +V.eqM : +V.mes.slice(5) - 1; const meta = +S.cfg.meta || 0.7, tol = +S.cfg.tol || 0.05;
+  const mes = ano + '-' + String(mi + 1).padStart(2, '0');
+  const turmasA = Object.values(S.turmas).filter(t => R[t.id] && !isPlanAct(t) && (!area || t.area === area));
+  let docs = S.docentes.filter(d => !deslDe(d, mes + '-01') && (!area || docAreas(d).includes(area)));
+  const semArea = area && !docs.length;
+  if (semArea) { const N = new Set(); for (const t of turmasA) for (const r of R[t.id].aulas) if (r.ds.slice(0, 7) === mes) (r.docs || []).forEach(n => N.add(n)); docs = S.docentes.filter(d => N.has(d.nome)); }
+  const L = docs.map(d => { const c = cargaDisponivel(d, ano)[mi] || 0; const a = ((H[d.nome] || {}).m || [])[mi] || 0; return { d, c, a, p: c ? a / c : 0 }; }).filter(x => x.c > 0).sort((x, y) => y.p - x.p);
+  // sugestões (só aulas de hoje em diante, das turmas da área, no mês)
+  const st = {}; for (const x of L) st[x.d.nome] = { c: x.c, a: x.a };
+  const pc = n => st[n].c ? st[n].a / st[n].c : 0; const sug = []; const usados = new Set();
+  const blocos = nome => { const G = {}; for (const t of turmasA) { const r = R[t.id]; for (const row of r.aulas) { if (row.ds.slice(0, 7) !== mes || row.ds < HOJE || row.fin || !(row.docs || []).includes(nome)) continue; const u = r.units[row.ui]; if (!u || (u.docH && u.docH[nome])) continue; const k = t.id + '|' + row.ui; (G[k] = G[k] || { t, u, ui: row.ui, rows: [] }).rows.push(row); } } return Object.values(G); };
+  for (let it = 0; it < 30; it++) {
+    const over = L.map(x => x.d.nome).filter(n => pc(n) > meta + tol).sort((a, b) => pc(b) - pc(a));
+    const under = L.map(x => x.d.nome).filter(n => pc(n) < meta - tol).sort((a, b) => pc(a) - pc(b));
+    if (!over.length || !under.length) break; let best = null;
+    for (const A of over) { const exc = st[A].a - meta * st[A].c;
+      for (const bl of blocos(A)) { const rows = bl.rows.filter(r => !usados.has(bl.t.id + r.ds + A)); if (!rows.length) continue;
+        for (const B of under) { const fol = meta * st[B].c - st[B].a; const lim = Math.min(exc, fol) + 0.01; let h = 0; const pick = [];
+          for (const r of rows) { const hr = eqHorasAula(r, A); if (h + hr > lim + hr * 0.5) break; if (!eqLivre(B, r, bl.t.id)) continue; pick.push(r); h += hr; if (h >= lim) break; }
+          if (!pick.length) continue; const score = h - Math.abs(Math.min(exc, fol) - h) * 0.3;
+          if (!best || score > best.score) best = { A, B, bl, pick, h, score }; } } if (best) break; }
+    if (!best) break;
+    const pA0 = pc(best.A), pB0 = pc(best.B); st[best.A].a -= best.h; st[best.B].a += best.h; best.pick.forEach(r => usados.add(best.bl.t.id + r.ds + best.A));
+    sug.push({ ...best, pA0, pB0, pA1: pc(best.A), pB1: pc(best.B) });
+  }
+  return { area, mi, mes, meta, tol, L, sug, semArea, st };
+}
+let EQ_LAST = null;
+function viewEquilibrio(ano, H) {
+  const R0 = EQ_LAST = eqCalc(ano, H); const { area, mi, meta, tol, L, sug, semArea, st } = R0; const ed = canWrite();
+  const cls = p => p > meta + tol ? 'hi' : p < meta - tol ? 'lo' : 'ok';
+  let h = `<div class="bar filters"><select data-in="eqA"><option value="">Todas as áreas</option>${S.cfg.areas.map(a => `<option ${a === area ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+   <select data-in="eqM">${MESESL.map((m, i) => `<option value="${i}" ${i === mi ? 'selected' : ''}>${m} ${ano}</option>`).join('')}</select></div>
+   <p class="small muted">Compara a % em aula de cada docente da área com a meta de ${Math.round(meta * 100)}% (± ${Math.round(tol * 100)} p.p.) e sugere passar aulas de quem está acima para quem está abaixo — só aulas de hoje em diante, das turmas da área, e só para docentes livres no horário, dentro da escala, fora de férias e com carga do dia disponível.</p>`;
+  if (!area) h += `<div class="banner" style="margin-bottom:8px">Escolha uma área para ver as sugestões entre docentes da mesma área.</div>`;
+  if (semArea) h += `<div class="banner" style="margin-bottom:8px">Nenhum docente tem a área <b>${esc(area)}</b> no cadastro — usei quem dá aula nas turmas da área neste mês. Para escolher a equipe, marque a <b>Área(s) do docente</b> em Docentes e escalas.</div>`;
+  if (!L.length) return h + '<div class="card empty">Nenhum docente com carga neste mês para esta área.</div>';
+  const acima = L.filter(x => x.p > meta + tol).length, abaixo = L.filter(x => x.p < meta - tol).length;
+  h += `<div class="card"><h3 style="margin:0 0 6px">Situação em ${MESESL[mi]} · ${L.length} docente(s)${area ? ' de ' + esc(area) : ''} <span class="small muted" style="font-weight:400">· ${acima} acima · ${L.length - acima - abaixo} na meta · ${abaixo} abaixo</span></h3>
+   <div class="tw"><table><tr><th>Docente</th><th class="num">Carga do mês (h)</th><th class="num">Aula (h)</th><th class="num">% aula</th><th class="num">Diferença p/ meta (h)</th>${sug.length ? '<th class="num">Depois das sugestões</th>' : ''}</tr>`;
+  for (const x of L) { const dif = x.a - meta * x.c; const pd = st[x.d.nome].c ? st[x.d.nome].a / st[x.d.nome].c : 0;
+    h += `<tr><td>${esc(x.d.nome)}<div class="small muted">${docAreas(x.d).map(esc).join(', ') || 'sem área no cadastro'}</div></td><td class="num">${r2(x.c)}</td><td class="num">${r2(x.a)}</td><td class="num c70 ${cls(x.p)}">${Math.round(x.p * 100)}%</td><td class="num" style="color:${dif > 0 ? 'var(--red)' : 'var(--amb)'}">${dif > 0 ? '+' : ''}${r2(dif)}</td>${sug.length ? `<td class="num c70 ${cls(pd)}">${Math.round(pd * 100)}%</td>` : ''}</tr>`; }
+  h += '</table></div></div>';
+  if (!area) return h;
+  h += `<div class="card"><div class="bar" style="margin:0 0 6px"><h3 class="grow" style="margin:0">Sugestões de troca (${sug.length})</h3>${ed && sug.length ? '<button class="pri" data-act="eqAplicarTodas">Aplicar todas</button>' : ''}</div>`;
+  if (!sug.length) return h + `<p class="muted" style="margin:0">${acima && abaixo ? 'Não encontrei aulas que possam passar de quem está acima para quem está abaixo sem conflito de horário, escala, férias ou carga do dia.' : 'A área está equilibrada neste mês (ou não há docentes acima e abaixo da meta ao mesmo tempo).'}</p></div>`;
+  sug.forEach((s, i) => { const u = s.bl.u;
+    h += `<div class="eqs"><div><b>${i + 1}.</b> Passar <b>${s.pick.length} aula(s)</b> (${r2(s.h)} h) de <b>${u.num ? 'UC ' + u.num + ' · ' : ''}${esc(u.nome)}</b> — <a class="link" data-open="${s.bl.t.id}" data-ds="${s.pick[0].ds}">${esc(s.bl.t.nome)}</a> · ${esc(s.bl.t.per || '')}</div>
+     <div class="small">de <b>${esc(s.A)}</b> (${Math.round(s.pA0 * 100)}% → ${Math.round(s.pA1 * 100)}%) para <b>${esc(s.B)}</b> (${Math.round(s.pB0 * 100)}% → ${Math.round(s.pB1 * 100)}%)</div>
+     <div class="small muted">Datas: ${s.pick.map(r => br(r.ds).slice(0, 5) + ' ' + WD[wd(r.ds)]).join(', ')} · ${hm(s.pick[0].a)}–${hm(s.pick[0].b)}</div>
+     ${ed ? `<div style="margin-top:4px"><button class="sm" data-act="eqAplicar" data-i="${i}">Aplicar no cronograma</button></div>` : ''}</div>`; });
+  return h + '<p class="small muted" style="margin:8px 0 0">As sugestões são calculadas em sequência (a 2ª já considera a 1ª). Aplicar troca o docente só nessas datas, no cronograma da turma; dá para desfazer clicando nos docentes da aula.</p></div>';
+}
+function eqAplica(s) { const t = s.bl.t; for (const r of s.pick) { const L = (r.docs || []).map(n => n === s.A ? s.B : n); setOv(t, r.ds, { doc: [...new Set(L)] }); } saveT(t); }
+Object.assign(ACT, {
+  eqAplicar: el => { const s = EQ_LAST && EQ_LAST.sug[+el.dataset.i]; if (!s) return; askConfirm(`Trocar <b>${esc(s.A)}</b> por <b>${esc(s.B)}</b> em ${s.pick.length} aula(s) de ${esc(s.bl.u.nome)} (${esc(s.bl.t.nome)})?`, () => { eqAplica(s); closeModal(); refresh(); toast('Troca aplicada no cronograma'); }, 'Aplicar'); },
+  eqAplicarTodas: () => { const L = EQ_LAST ? EQ_LAST.sug : []; if (!L.length) return; askConfirm(`Aplicar as <b>${L.length}</b> sugestões de troca no cronograma?`, () => { L.forEach(eqAplica); closeModal(); refresh(); toast(L.length + ' troca(s) aplicada(s)'); }, 'Aplicar todas'); }
+});
+{ const s = MANUAL.find(x => x.id === 'horas') || MANUAL.find(x => /70/.test(x.t)); if (s) s.h += `<div class="mbox tip"><b>Equilíbrio 70×30 (sugestões)</b> Em Horas e 70×30 → aba <b>Equilíbrio 70×30</b>, escolha a área e o mês. A tabela mostra a % em aula de cada docente da área e quantas horas estão acima ou abaixo da meta. As <b>sugestões</b> passam aulas (de hoje em diante) de quem está acima para quem está abaixo, só quando o docente está livre, dentro da escala, fora de férias e com carga do dia disponível. <b>Aplicar no cronograma</b> troca o docente só nessas datas. Para a área valer, marque a <b>Área(s) do docente</b> no cadastro (Docentes e escalas).</div>`; }
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
