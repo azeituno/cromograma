@@ -655,6 +655,16 @@ function computeAll(S) {
       ad(hoje.a.row, nome + ': só ' + dur + ' de descanso após ' + ant.b.t.nome + ' (' + WD[wd(ant.b.row.ds)] + ' até ' + hm(ant.b.v) + ') — interjornada mínima de ' + H + 'h', hoje.a.t, ant.b.t.id, ant.b.row.ds);
       ad(ant.b.row, nome + ': só ' + dur + ' de descanso até ' + hoje.a.t.nome + ' (' + WD[wd(ds)] + ' às ' + hm(hoje.a.v) + ') — interjornada mínima de ' + H + 'h', ant.b.t, hoje.a.t.id, ds);
     } }
+  // carga do dia: soma das horas de aula do docente no dia maior que as horas da escala daquele dia
+  for (const ds of Object.keys(IDX)) {
+    const P = {};
+    for (const A of IDX[ds]) for (const nome of A.row.docs || []) { const [ia, ib] = docIv(A.row, nome); if (ib > ia) (P[nome] = P[nome] || []).push({ A, ia, ib }); }
+    for (const [nome, L] of Object.entries(P)) {
+      const d = DOCMAP[nome]; if (!d || inFerias(d, ds)) continue; const eh = escHorasDia(d, wd(ds), ds); if (!(eh > 0)) continue;
+      const iv = L.map(x => [x.ia, x.ib]).sort((a, b) => a[0] - b[0]); let tot = 0, ca = -1, cb = -1; for (const [a, b] of iv) { if (a > cb) { if (cb > ca) tot += cb - ca; ca = a; cb = b; } else cb = Math.max(cb, b); } if (cb > ca) tot += cb - ca;
+      if (tot / 60 > eh + 0.01) for (const x of L) add(x.A.row, 'cdia', nome + ': ' + fmtH(tot / 60) + ' h de aula no dia, mas a escala de ' + WD[wd(ds)] + ' é de ' + fmtH(eh) + ' h — carga do dia já ocupada', x.A.t);
+    }
+  }
   for (const ds of Object.keys(IDX)) {
     const L = IDX[ds];
     for (let i = 0; i < L.length; i++) {
@@ -1021,7 +1031,7 @@ function viewTurma() {
   h += `<div class="card"><div class="bar"><h2 class="grow" style="margin:0">Unidades curriculares</h2><button data-act="copUC">⧉ Copiar UCs de outra turma</button><button data-act="pasteUC">Colar lista</button><button class="pri" data-act="addUC">+ UC</button></div>`;
   if (!t.ucs || !t.ucs.length) h += `<p class="muted small">Sem UCs: o curso conta pelo “Total de aulas”. Cadastre UCs para a contagem automática por unidade.</p>`;
   else {
-    h += `<div class="tw" style="max-height:none"><table class="ucs"><tr><th></th><th>Nº</th><th>Unidade curricular</th><th class="num" title="Carga horária presencial da UC">CH presencial</th><th class="num" title="Carga horária EAD da UC: é dada nos dias de aula EAD da turma">CH EAD</th><th class="num" title="Horas por aula desta UC. Vazio = automático (horário da turma; estágio à noite = 3 h)">H/aula</th><th class="num">Aulas</th><th>Docentes de referência</th><th>Programadas</th><th>Início</th><th>Fim</th><th title="Desmembramento da UC no SS — preenchido pelos apoios">Desmembramento (SS)</th>${piTemUC(t) ? '<th title="Quantas aulas do Projeto Integrador (PI) devem acontecer durante esta UC">Aulas de PI<br><span class="small muted" style="font-weight:400">pres. · EAD</span></th>' : ''}<th></th></tr>`;
+    h += `<div class="tw" style="max-height:none"><table class="ucs"><tr><th></th><th>Nº</th><th>Unidade curricular</th><th class="num" title="Carga horária presencial da UC">CH presencial</th><th class="num" title="Carga horária EAD da UC: é dada nos dias de aula EAD da turma">CH EAD</th><th class="num" title="Horas por aula desta UC. Vazio = automático (horário da turma; estágio à noite = 3 h)">H/aula</th><th class="num">Aulas</th><th>Docentes de referência</th><th>Programadas</th><th>Início</th><th>Fim</th><th title="Desmembramento da UC no SS — preenchido pelos apoios">Desmembramento (SS)</th>${piTemUC(t) ? '<th title="Quantas aulas do Projeto Integrador (PI) devem acontecer durante esta UC">Aulas de PI<br><span class="small muted" style="font-weight:400">pres. · EAD</span></th>' : ''}<th title="Docente principal da UC — só informação, não muda o cronograma">Docente principal</th><th></th></tr>`;
     const UP = ucPeriodos(t);
     t.ucs.forEach((u, i) => {
       const p = r.prog[i] || { n: 0, done: 0 };
@@ -1211,7 +1221,7 @@ function viewHoras() {
 
 // ---------- Alertas ----------
 function viewAlertas() {
-  const tps = ['ucc', 'enc', 'exc', 'conf', 'inter', 'fer', 'comp', 'desl', 'esc', 'sala', 'cad', 'uc', 'desm', 'liv', 'pctd', 'cc', 'sit'];
+  const tps = ['ucc', 'enc', 'exc', 'conf', 'inter', 'fer', 'comp', 'desl', 'esc', 'sala', 'cad', 'uc', 'desm', 'cdia', 'liv', 'pctd', 'cc', 'sit'];
   const nOk = ALERTS.filter(a => a.ok).length, nPe = ALERTS.length - nOk;
   const AL = ALERTS.filter(a => V.alOk === 'ok' ? a.ok : V.alOk === 'all' ? true : !a.ok);
   const cnt = {}; for (const a of AL) cnt[a.tp] = (cnt[a.tp] || 0) + 1;
@@ -1263,7 +1273,7 @@ function docOptions(sel, ds, a, b, tid) {
   const bi = ds ? busyInfo(ds, a, b, tid) : { doc: {} };
   return '<option value="">—</option>' + docNames().map(n => {
     let tag = '';
-    if (ds) { const d = DOCMAP[n]; if (bi.doc[n]) tag = ' · ocupado: ' + bi.doc[n]; else if (d && inFerias(d, ds)) tag = ' · férias/afast.'; else if (d && deslDe(d, ds)) tag = ' · desligado(a)'; else if (d && compDe(d, ds, a, b)) tag = ' · compensação de horas'; else if (d && escalaCheck(d, wd(ds), a, b, ds)) tag = ' · fora da escala'; else tag = ' · livre'; }
+    if (ds) { const d = DOCMAP[n]; if (bi.doc[n]) tag = ' · ocupado: ' + bi.doc[n]; else if (d && inFerias(d, ds)) tag = ' · férias/afast.'; else if (d && deslDe(d, ds)) tag = ' · desligado(a)'; else if (d && compDe(d, ds, a, b)) tag = ' · compensação de horas'; else if (d && escalaCheck(d, wd(ds), a, b, ds)) tag = ' · fora da escala'; else { const cd = cargaDiaUso(n, ds, tid, a, b); tag = cd && cd.usado + (b - a) / 60 > cd.esc + 0.01 ? ` · carga do dia ocupada (${fmtH(cd.usado)} de ${fmtH(cd.esc)} h)` : ' · livre'; } }
     return `<option value="${esc(n)}" ${n === sel ? 'selected' : ''}>${esc(n + tag)}</option>`;
   }).join('') + (sel && !DOCMAP[sel] ? `<option selected value="${esc(sel)}">${esc(sel)} (sem cadastro)</option>` : '');
 }
@@ -7372,6 +7382,22 @@ MANUAL.splice(Math.max(0, MANUAL.findIndex(s => s.id === 'aprov') + 1), 0, { id:
 <li>Em <b>Docentes alocados</b> aparecem os docentes que já estão no cronograma naquele dia, mais campos vazios até completar os docentes necessários. A lista mostra quem está livre, ocupado em outra aula, de férias ou fora da escala. Ao escolher, o docente vai direto para a aula daquele dia no cronograma da turma.</li>
 <li><b>↓ repetir nas próximas</b> copia o campo, os alunos e os docentes daquela data para as próximas datas de estágio da mesma UC.</li></ol>
 <div class="mbox tip"><b>Dica</b>Filtre por área, turma, mês ou situação (sem campo, faltam docentes, completas) e use <b>Baixar Excel</b> para a programação. Datas de estágio nos próximos 15 dias sem campo ou com docentes faltando geram o alerta <b>Estágio</b>.</div>` });
+
+// ===== Docente principal da UC (só informação) e carga do dia =====
+// horas de aula do docente no dia (fora da turma tid, sem contar o horário a–b que está sendo escolhido)
+function cargaDiaUso(nome, ds, tid, a, b) {
+  const d = DOCMAP[nome]; if (!d) return null; const esc = escHorasDia(d, wd(ds), ds); if (!(esc > 0)) return null;
+  const iv = []; for (const { t, row } of (IDX[ds] || [])) { if (!(row.docs || []).includes(nome)) continue; const [ia, ib] = docIv(row, nome); if (ib <= ia) continue; if (t.id === tid && overlap(a, b, ia, ib)) continue; iv.push([ia, ib]); }
+  iv.sort((x, y) => x[0] - y[0]); let tot = 0, ca = -1, cb = -1; for (const [p, q] of iv) { if (p > cb) { if (cb > ca) tot += cb - ca; ca = p; cb = q; } else cb = Math.max(cb, q); } if (cb > ca) tot += cb - ca;
+  return { usado: tot / 60, esc };
+}
+{ const up0 = ucPerCells; ucPerCells = function (t, u, UP) { return up0(t, u, UP) + `<td><select data-ucprinc="${esc(u.id)}" title="Docente principal da UC — só informação, não muda o cronograma" style="max-width:170px;font-size:12px" ${canWrite() ? '' : 'disabled'}><option value="">—</option>${docNames().map(n => `<option ${u.docPrinc === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}${u.docPrinc && !docNames().includes(u.docPrinc) ? `<option selected>${esc(u.docPrinc)}</option>` : ''}</select></td>`; }; }
+document.addEventListener('change', e => { const el = e.target; if (!(el.matches && el.matches('[data-ucprinc]'))) return; const t = curT(); const u = t && (t.ucs || []).find(x => String(x.id) === el.dataset.ucprinc); if (!u) return;
+  if (el.value) u.docPrinc = el.value; else delete u.docPrinc; saveT(t); toast(el.value ? 'Docente principal: ' + el.value : 'Docente principal removido'); });
+Object.assign(ALT, { cdia: 'Carga do dia' }); Object.assign(ALTL, { cdia: 'Docente com mais horas de aula no dia do que a escala daquele dia (ex.: escala de 4 h à tarde e aula também de manhã)' });
+if (typeof FIX_NOME !== 'undefined') { FIX_NOME.cdia = 'Carga do dia'; FIX_DICA.cdia = 'O docente já usou as horas da escala do dia em outra aula. Troque o docente de uma das aulas ou ajuste a escala dele em Docentes e escalas.'; }
+{ const s = MANUAL.find(x => x.id === 'cad-uc'); if (s) s.h += `<div class="mbox tip"><b>Docente principal</b> Na coluna <b>Docente principal</b> (ao lado do Desmembramento) escolha o docente de referência da UC. É só informação: não muda os docentes do cronograma, as horas nem o rateio.</div>`; }
+{ const s = MANUAL.find(x => x.id === 'alertas'); if (s) s.h += `<div class="mbox tip"><b>Alerta Carga do dia</b> Aparece quando o docente tem mais horas de aula no dia do que a escala daquele dia — ex.: escala de 4 h à tarde e ele também está numa aula de manhã. Ao escolher docentes, a lista mostra “carga do dia ocupada (4 de 4 h)”.</div>`; }
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
