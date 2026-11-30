@@ -1000,7 +1000,7 @@ function viewTurma() {
   const t = S.turmas[V.tid]; if (!t) return '<div class="empty">Turma não encontrada.</div>';
   const r = R[t.id];
   const nal = r.aulas.reduce((s, a) => s + a.al.length, 0);
-  let h = `<div class="bar"><button data-act="back">← Voltar</button><h1 class="grow" style="margin:0">${esc(t.nome || 'Nova turma')}</h1>
+  let h = `<div class="bar"><button data-act="back">← Voltar</button><h1 class="grow" style="margin:0">${esc(t.nome || 'Nova turma')}${t.cod ? ` <span class="pill" style="font-size:14px;vertical-align:middle;background:#e0f2fe;color:#075985" title="Código / oferta do curso">Oferta: ${esc(t.cod)}</span>` : ''}${t.sigla ? ` <span class="pill" style="font-size:14px;vertical-align:middle">${esc(t.sigla)}</span>` : ''}</h1>
    <button data-act="dupT">Duplicar</button><button class="dng" data-act="delT">Excluir</button></div>`;
   h += `<div class="card"><div class="grid">
    <label class="f w2">Curso / turma<input data-tf="nome" value="${esc(t.nome)}"></label>
@@ -2544,7 +2544,7 @@ const matItensTxt = o => ((o && o.matItens) || []).map(it => it.q + ' ' + itemNa
 function viewEstoque() {
   const w = curWeek(); const days = [0, 1, 2, 3, 4, 5].map(i => addD(w, i));
   let h = `<div class="bar filters"><button data-act="itAdd">+ Item</button><button data-act="itImport">⇪ Importar lista (Excel ou colar)</button><span class="small muted">Cadastre o que pode ser emprestado às salas e a quantidade total. Os pedidos nas aulas descontam do saldo do dia.</span></div>`;
-  h += `<div class="tw" style="max-height:none;margin-bottom:12px"><table><tr><th>Material</th><th class="num">Quantidade total</th><th>Onde fica</th><th>Observação</th><th></th></tr>${MATS().itens.map((it, i) => `<tr><td><input data-itf="nome" data-i="${i}" value="${esc(it.nome)}"></td><td class="num"><input type="number" min="0" data-itf="qtd" data-i="${i}" value="${it.qtd || 0}" style="width:90px"></td><td><input data-itf="local" data-i="${i}" value="${esc(it.local || '')}" placeholder="sala, armário, carrinho…" style="min-width:180px"></td><td><input data-itf="obs" data-i="${i}" value="${esc(it.obs || '')}" style="width:100%;min-width:200px"></td><td><button class="sm dng" data-act="itDel" data-i="${i}">✕</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nenhum item cadastrado.</td></tr>'}</table></div>`;
+  h += `<div class="tw" style="max-height:none;margin-bottom:12px"><table><tr><th>Material <span class="small muted" style="font-weight:400">(✎ clique no nome para editar)</span></th><th class="num">Quantidade total</th><th>Onde fica</th><th>Observação</th><th></th></tr>${MATS().itens.map((it, i) => `<tr><td><input data-itf="nome" data-i="${i}" value="${esc(it.nome)}" placeholder="nome do material" title="Clique para editar o nome" style="min-width:220px;font-weight:600"></td><td class="num"><input type="number" min="0" data-itf="qtd" data-i="${i}" value="${it.qtd || 0}" style="width:90px"></td><td><input data-itf="local" data-i="${i}" value="${esc(it.local || '')}" placeholder="sala, armário, carrinho…" style="min-width:180px"></td><td><input data-itf="obs" data-i="${i}" value="${esc(it.obs || '')}" style="width:100%;min-width:200px"></td><td><button class="sm dng" data-act="itDel" data-i="${i}">✕</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nenhum item cadastrado.</td></tr>'}</table></div>`;
   if (!MATS().itens.length) return h;
   h += `<h2>Saldo por dia</h2><div class="bar filters wkbar">${weekNav()}</div><div class="tw"><table class="stock"><tr><th>Material</th>${days.map(d => `<th class="num">${WD[wd(d)]} ${brs(d)}</th>`).join('')}</tr>`;
   for (const it of MATS().itens) {
@@ -2553,7 +2553,7 @@ function viewEstoque() {
   return h + `</table></div><p class="small muted">O material volta a ficar disponível quando a aula ou atividade termina. Os números mostram o horário de maior uso do dia. Amarelo = esgotado em algum horário; vermelho = pedido maior que o estoque.</p>`;
 }
 Object.assign(ACT, {
-  itAdd: () => { MATS().itens.push({ id: uid('m'), nome: 'Novo material', qtd: 1, obs: '' }); saveMats(); refresh(); },
+  itAdd: () => { MATS().itens.push({ id: uid('m'), nome: '', qtd: 1, obs: '' }); saveMats(); refresh(); setTimeout(() => { const L = document.querySelectorAll('[data-itf=nome]'); const e = L[L.length - 1]; if (e) { e.focus(); e.scrollIntoView({ block: 'center' }); } }, 40); },
   itDel: (el) => { const it = MATS().itens[+el.dataset.i]; askConfirm('Excluir <b>' + esc(it.nome) + '</b> do estoque? Pedidos já feitos com ele ficam sem o item.', () => { MATS().itens.splice(+el.dataset.i, 1); saveMats(); refresh(); }, 'Excluir'); },
 });
 // linhas de itens no formulário da aula
@@ -7573,6 +7573,52 @@ Object.assign(ACT, {
   eqAplicarTodas: () => { const L = EQ_LAST ? EQ_LAST.sug : []; if (!L.length) return; askConfirm(`Aplicar as <b>${L.length}</b> sugestões de troca no cronograma?`, () => { L.forEach(eqAplica); closeModal(); refresh(); toast(L.length + ' troca(s) aplicada(s)'); }, 'Aplicar todas'); }
 });
 { const s = MANUAL.find(x => x.id === 'horas') || MANUAL.find(x => /70/.test(x.t)); if (s) s.h += `<div class="mbox tip"><b>Equilíbrio 70×30 (sugestões)</b> Em Horas e 70×30 → aba <b>Equilíbrio 70×30</b>, escolha a área e o mês. A tabela mostra a % em aula de cada docente da área e quantas horas estão acima ou abaixo da meta. As <b>sugestões</b> passam aulas (de hoje em diante) de quem está acima para quem está abaixo, só quando o docente está livre, dentro da escala, fora de férias e com carga do dia disponível. <b>Aplicar no cronograma</b> troca o docente só nessas datas. Para a área valer, marque a <b>Área(s) do docente</b> no cadastro (Docentes e escalas).</div>`; }
+
+// ===== Mapa de salas → Arquivos para imprimir: controle de entrega das chaves (por dia) =====
+function chavesLinhas(d) {
+  return cartazDia(d).filter(x => !x.fora && x.sala && (!V.arqT || x.k === V.arqT))
+    .sort((a, b) => 'MTN'.indexOf(a.k) - 'MTN'.indexOf(b.k) || String(a.sala).localeCompare(String(b.sala), 'pt', { numeric: true }) || a.a - b.a);
+}
+function chavesPdf() {
+  const [de, ate] = arqPeriodo(); const P = PDF(true); let n = 0;
+  const cols = [{ t: 'Período', w: 48 }, { t: 'Sala', w: 78 }, { t: 'Horário', w: 58 }, { t: 'Curso', w: 150 }, { t: 'Docente', w: 112 }, { t: 'Retirado por (nome)', w: 122 }, { t: 'Hora retirada', w: 64 }, { t: 'Hora devolução', w: 72 }, { t: 'Assinatura', w: 78 }];
+  for (const d of diasEntre(de, ate)) {
+    if (wd(d) === 7) continue; const L = chavesLinhas(d); if (!L.length) continue; n++;
+    const top = PP => { const dia = WDL[wd(d)] + (wd(d) <= 5 ? '-feira' : '') + ', ' + br(d); PP.text(PP.M, PP.M - 4, 'Controle de entrega das chaves das salas', 11, false, GRAY); PP.text(PP.M, PP.M + 12, dia, 20, true); return PP.M + 46; };
+    P.page(); let y = top(P);
+    const TF = { M: '#FEF3C7', T: '#FFEDD5', N: '#E0E7FF' };
+    const rows = L.map(x => ({ cells: [TURNO[x.k] || '', { t: x.sala, bold: true }, hm(x.a) + '–' + hm(x.b), x.curso, (x.docs || []).join(', '), '\n\n', '', '', ''], fills: [TF[x.k]] }));
+    pdfTable(P, y, cols, rows, { size: 8.5, top });
+  }
+  if (!n) return toast('Nenhuma sala ocupada no período escolhido');
+  pdfFooter(P, 'Controle de chaves · ' + perFile());
+  saveFile('Controle-chaves-' + perFile() + '.pdf', P.bytes());
+}
+function chavesXls() {
+  const [de, ate] = arqPeriodo(); const rows = [], merges = []; const NC = 9; const B = '#98A2B3';
+  const add = (cells, h) => { rows.push({ h, cells }); return rows.length; };
+  const H = ['Período', 'Sala', 'Horário', 'Curso', 'Docente', 'Retirado por (nome)', 'Hora retirada', 'Hora devolução', 'Assinatura'];
+  const TF = { M: '#FEF3C7', T: '#FFEDD5', N: '#E0E7FF' }; let n = 0;
+  for (const d of diasEntre(de, ate)) {
+    if (wd(d) === 7) continue; const L = chavesLinhas(d); if (!L.length) continue; n++;
+    const dia = WDL[wd(d)] + (wd(d) <= 5 ? '-feira' : '') + ', ' + br(d);
+    let r = add(Array.from({ length: NC }, (_, i) => ({ v: i ? '' : 'Controle de entrega das chaves — ' + dia, s: { b: 1, sz: 13, color: '#FFFFFF', fill: '#0F4C5C', valign: 'center' } })), 26); merges.push(`A${r}:I${r}`);
+    add(H.map(v => ({ v, s: { b: 1, color: '#FFFFFF', fill: '#475467', border: B, align: 'center', valign: 'center', wrap: 1 } })), 30);
+    for (const x of L) { const s = { border: B, valign: 'center', wrap: 1, sz: 10 };
+      add([{ v: TURNO[x.k] || '', s: Object.assign({}, s, { fill: TF[x.k], align: 'center' }) }, { v: x.sala, s: Object.assign({}, s, { b: 1 }) }, { v: hm(x.a) + '–' + hm(x.b), s: Object.assign({}, s, { align: 'center' }) }, { v: x.curso, s }, { v: (x.docs || []).join(', '), s }, { v: '', s }, { v: '', s }, { v: '', s }, { v: '', s }], 34); }
+    add([], 14);
+  }
+  if (!n) return toast('Nenhuma sala ocupada no período escolhido');
+  saveFile('Controle-chaves-' + perFile() + '.xlsx', XLX.build({ name: 'Chaves', cols: [9, 16, 12, 34, 26, 26, 10, 11, 24], rows, merges }));
+}
+Object.assign(ACT, { arqChPdf: () => chavesPdf(), arqChXls: () => chavesXls() });
+{ const va = viewArquivos; viewArquivos = function () { const h = va(); const [de, ate] = arqPeriodo(); let nC = 0, nD = 0; for (const d of diasEntre(de, ate)) { if (wd(d) === 7) continue; const L = chavesLinhas(d); if (L.length) { nD++; nC += L.length; } }
+  const card = `<div class="card" style="margin-top:12px"><h2 style="margin-top:0">🔑 Controle de entrega das chaves</h2>
+   <p class="small muted">Para o administrativo imprimir todo dia: uma folha por dia com as salas ocupadas (período, sala, horário, curso e docente) e as colunas em branco <b>Retirado por</b>, <b>Hora retirada</b>, <b>Hora devolução</b> e <b>Assinatura</b>. Usa o período e o turno escolhidos acima; aulas EAD e fora da sala não entram.</p>
+   <p><b>${nC}</b> sala(s) ocupada(s) em <b>${nD}</b> dia(s) no período.</p>
+   <div class="bar" style="margin:0"><button class="pri" data-act="arqChPdf" ${nC ? '' : 'disabled'}>Baixar PDF</button><button data-act="arqChXls" ${nC ? '' : 'disabled'}>Baixar Excel</button></div></div>`;
+  return h.replace('<p class="small muted">Aulas EAD não entram na ocupação.', card + '<p class="small muted">Aulas EAD não entram na ocupação.'); }; }
+{ const s = MANUAL.find(x => /imprimir/i.test(x.t)) || MANUAL.find(x => x.id === 'mapa'); if (s) s.h += `<div class="mbox tip"><b>Controle de entrega das chaves</b> Em Arquivos para imprimir, escolha o dia (ou o período) e clique em <b>Baixar PDF</b> ou <b>Baixar Excel</b> no quadro 🔑. Sai uma folha por dia com período, sala, horário, curso e docente, e as colunas em branco para o nome de quem retirou a chave, a hora da retirada, a hora da devolução e a assinatura.</div>`; }
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
