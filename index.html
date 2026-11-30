@@ -6631,7 +6631,7 @@ const XLX = (() => {
         else sd += `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`; });
       sd += '</row>';
     });
-    const ws = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0" zoomScale="90">${sheet.freeze ? `<pane ySplit="${sheet.freeze}" topLeftCell="A${sheet.freeze + 1}" activePane="bottomLeft" state="frozen"/>` : ''}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${sheet.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${sd}</sheetData>${sheet.merges && sheet.merges.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+    const ws = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0" zoomScale="90">${sheet.freeze ? `<pane ySplit="${sheet.freeze}" topLeftCell="A${sheet.freeze + 1}" activePane="bottomLeft" state="frozen"/>` : ''}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${sheet.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${sd}</sheetData>${sheet.merges && sheet.merges.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="0"/>${sheet.breaks && sheet.breaks.length ? `<rowBreaks count="${sheet.breaks.length}" manualBreakCount="${sheet.breaks.length}">${sheet.breaks.map(r => `<brk id="${r}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}</worksheet>`;
     const st = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
     const enc = new TextEncoder(); const F = (name, s) => ({ name, data: enc.encode(s) });
     return zip([
@@ -7575,50 +7575,62 @@ Object.assign(ACT, {
 { const s = MANUAL.find(x => x.id === 'horas') || MANUAL.find(x => /70/.test(x.t)); if (s) s.h += `<div class="mbox tip"><b>Equilíbrio 70×30 (sugestões)</b> Em Horas e 70×30 → aba <b>Equilíbrio 70×30</b>, escolha a área e o mês. A tabela mostra a % em aula de cada docente da área e quantas horas estão acima ou abaixo da meta. As <b>sugestões</b> passam aulas (de hoje em diante) de quem está acima para quem está abaixo, só quando o docente está livre, dentro da escala, fora de férias e com carga do dia disponível. <b>Aplicar no cronograma</b> troca o docente só nessas datas. Para a área valer, marque a <b>Área(s) do docente</b> no cadastro (Docentes e escalas).</div>`; }
 
 // ===== Mapa de salas → Arquivos para imprimir: controle de entrega das chaves (por dia) =====
-function chavesLinhas(d) {
-  return cartazDia(d).filter(x => !x.fora && x.sala && (!V.arqT || x.k === V.arqT))
-    .sort((a, b) => 'MTN'.indexOf(a.k) - 'MTN'.indexOf(b.k) || String(a.sala).localeCompare(String(b.sala), 'pt', { numeric: true }) || a.a - b.a);
-}
-function chavesPdf() {
-  const [de, ate] = arqPeriodo(); const P = PDF(true); let n = 0;
-  const cols = [{ t: 'Período', w: 48 }, { t: 'Sala', w: 78 }, { t: 'Horário', w: 58 }, { t: 'Curso', w: 150 }, { t: 'Docente', w: 112 }, { t: 'Retirado por (nome)', w: 122 }, { t: 'Hora retirada', w: 64 }, { t: 'Hora devolução', w: 72 }, { t: 'Assinatura', w: 78 }];
+const chSalaFora = s => !s || s === EAD_SALA || /bibliot|ger[eê]n|estágio|estagio|ead|extern/i.test(s);
+function chavesSalas() { return salaNames().filter(s => !chSalaFora(s)).sort((a, b) => String(a).localeCompare(String(b), 'pt', { numeric: true })); }
+// folhas: uma por dia e período (seg–sex: manhã, tarde, noite; sábado: manhã e tarde; domingo e dias sem aula não letivos ficam de fora)
+function chavesFolhas() {
+  const [de, ate] = arqPeriodo(); const salas = chavesSalas(); const out = [];
   for (const d of diasEntre(de, ate)) {
-    if (wd(d) === 7) continue; const L = chavesLinhas(d); if (!L.length) continue; n++;
-    const top = PP => { const dia = WDL[wd(d)] + (wd(d) <= 5 ? '-feira' : '') + ', ' + br(d); PP.text(PP.M, PP.M - 4, 'Controle de entrega das chaves das salas', 11, false, GRAY); PP.text(PP.M, PP.M + 12, dia, 20, true); return PP.M + 46; };
-    P.page(); let y = top(P);
-    const TF = { M: '#FEF3C7', T: '#FFEDD5', N: '#E0E7FF' };
-    const rows = L.map(x => ({ cells: [TURNO[x.k] || '', { t: x.sala, bold: true }, hm(x.a) + '–' + hm(x.b), x.curso, (x.docs || []).join(', '), '\n\n', '', '', ''], fills: [TF[x.k]] }));
-    pdfTable(P, y, cols, rows, { size: 8.5, top });
+    const w = wd(d); if (w === 7) continue;
+    const it = cartazDia(d).filter(x => !x.fora && x.sala);
+    if (calInfo(d) && !it.length) continue;
+    for (const k of (w === 6 ? ['M', 'T'] : ['M', 'T', 'N'])) {
+      if (V.arqT && V.arqT !== k) continue;
+      const linhas = [];
+      for (const s of salas) { const L = it.filter(x => x.sala === s && x.k === k).sort((a, b) => a.a - b.a); if (L.length) L.forEach(x => linhas.push({ sala: s, x })); else linhas.push({ sala: s }); }
+      out.push({ d, k, linhas });
+    }
   }
-  if (!n) return toast('Nenhuma sala ocupada no período escolhido');
+  return out;
+}
+const chDia = d => WDL[wd(d)] + (wd(d) <= 5 ? '-feira' : '') + ', ' + br(d);
+function chavesPdf() {
+  const F = chavesFolhas(); if (!F.length) return toast('Nenhum dia no período escolhido');
+  const P = PDF(true);
+  const cols = [{ t: 'Sala', w: 82 }, { t: 'Horário', w: 66 }, { t: 'Curso', w: 152 }, { t: 'Docente', w: 118 }, { t: 'Retirado por (nome)', w: 126 }, { t: 'Hora retirada', w: 62 }, { t: 'Hora devolução', w: 70 }, { t: 'Assinatura', w: 106 }];
+  const TF = { M: '#B45309', T: '#C2410C', N: '#4338CA' };
+  for (const f of F) {
+    const top = PP => { PP.text(PP.M, PP.M - 4, 'Controle de entrega das chaves das salas', 11, false, GRAY); PP.text(PP.M, PP.M + 12, chDia(f.d), 20, true); const tl = 'Período: ' + TURNO[f.k]; const w = pdfW(tl, 14, true) + 20; PP.rect(PP.W - PP.M - w, PP.M + 8, w, 24, TF[f.k]); PP.text(PP.W - PP.M - w + 10, PP.M + 13, tl, 14, true, [1, 1, 1]); return PP.M + 46; };
+    P.page(); const y = top(P);
+    const rows = f.linhas.map(l => ({ cells: l.x ? [{ t: l.sala, bold: true }, hm(l.x.a) + '–' + hm(l.x.b), l.x.curso, (l.x.docs || []).join(', '), '', '', '', ''] : [{ t: l.sala, bold: true }, '\n', '', '', '', '', '', ''] }));
+    pdfTable(P, y, cols, rows, { size: 9, top });
+  }
   pdfFooter(P, 'Controle de chaves · ' + perFile());
   saveFile('Controle-chaves-' + perFile() + '.pdf', P.bytes());
 }
 function chavesXls() {
-  const [de, ate] = arqPeriodo(); const rows = [], merges = []; const NC = 9; const B = '#98A2B3';
+  const F = chavesFolhas(); if (!F.length) return toast('Nenhum dia no período escolhido');
+  const rows = [], merges = [], NC = 8, B = '#98A2B3'; const brk = [];
   const add = (cells, h) => { rows.push({ h, cells }); return rows.length; };
-  const H = ['Período', 'Sala', 'Horário', 'Curso', 'Docente', 'Retirado por (nome)', 'Hora retirada', 'Hora devolução', 'Assinatura'];
-  const TF = { M: '#FEF3C7', T: '#FFEDD5', N: '#E0E7FF' }; let n = 0;
-  for (const d of diasEntre(de, ate)) {
-    if (wd(d) === 7) continue; const L = chavesLinhas(d); if (!L.length) continue; n++;
-    const dia = WDL[wd(d)] + (wd(d) <= 5 ? '-feira' : '') + ', ' + br(d);
-    let r = add(Array.from({ length: NC }, (_, i) => ({ v: i ? '' : 'Controle de entrega das chaves — ' + dia, s: { b: 1, sz: 13, color: '#FFFFFF', fill: '#0F4C5C', valign: 'center' } })), 26); merges.push(`A${r}:I${r}`);
+  const H = ['Sala', 'Horário', 'Curso', 'Docente', 'Retirado por (nome)', 'Hora retirada', 'Hora devolução', 'Assinatura'];
+  const TF = { M: '#B45309', T: '#C2410C', N: '#4338CA' };
+  for (const f of F) {
+    let r = add(Array.from({ length: NC }, (_, i) => ({ v: i ? '' : 'Controle de entrega das chaves — ' + chDia(f.d) + ' — ' + TURNO[f.k], s: { b: 1, sz: 13, color: '#FFFFFF', fill: TF[f.k], valign: 'center' } })), 28); merges.push(`A${r}:H${r}`);
     add(H.map(v => ({ v, s: { b: 1, color: '#FFFFFF', fill: '#475467', border: B, align: 'center', valign: 'center', wrap: 1 } })), 30);
-    for (const x of L) { const s = { border: B, valign: 'center', wrap: 1, sz: 10 };
-      add([{ v: TURNO[x.k] || '', s: Object.assign({}, s, { fill: TF[x.k], align: 'center' }) }, { v: x.sala, s: Object.assign({}, s, { b: 1 }) }, { v: hm(x.a) + '–' + hm(x.b), s: Object.assign({}, s, { align: 'center' }) }, { v: x.curso, s }, { v: (x.docs || []).join(', '), s }, { v: '', s }, { v: '', s }, { v: '', s }, { v: '', s }], 34); }
-    add([], 14);
+    for (const l of f.linhas) { const s = { border: B, valign: 'center', wrap: 1, sz: 10 }; const x = l.x;
+      add([{ v: l.sala, s: Object.assign({}, s, { b: 1 }) }, { v: x ? hm(x.a) + '–' + hm(x.b) : '', s: Object.assign({}, s, { align: 'center' }) }, { v: x ? x.curso : '', s }, { v: x ? (x.docs || []).join(', ') : '', s }, { v: '', s }, { v: '', s }, { v: '', s }, { v: '', s }], 30); }
+    brk.push(rows.length);
   }
-  if (!n) return toast('Nenhuma sala ocupada no período escolhido');
-  saveFile('Controle-chaves-' + perFile() + '.xlsx', XLX.build({ name: 'Chaves', cols: [9, 16, 12, 34, 26, 26, 10, 11, 24], rows, merges }));
+  saveFile('Controle-chaves-' + perFile() + '.xlsx', XLX.build({ name: 'Chaves', cols: [16, 12, 36, 28, 28, 10, 11, 24], rows, merges, breaks: brk.slice(0, -1) }));
 }
 Object.assign(ACT, { arqChPdf: () => chavesPdf(), arqChXls: () => chavesXls() });
-{ const va = viewArquivos; viewArquivos = function () { const h = va(); const [de, ate] = arqPeriodo(); let nC = 0, nD = 0; for (const d of diasEntre(de, ate)) { if (wd(d) === 7) continue; const L = chavesLinhas(d); if (L.length) { nD++; nC += L.length; } }
+{ const va = viewArquivos; viewArquivos = function () { const h = va(); const F = chavesFolhas(); const nS = chavesSalas().length;
   const card = `<div class="card" style="margin-top:12px"><h2 style="margin-top:0">🔑 Controle de entrega das chaves</h2>
-   <p class="small muted">Para o administrativo imprimir todo dia: uma folha por dia com as salas ocupadas (período, sala, horário, curso e docente) e as colunas em branco <b>Retirado por</b>, <b>Hora retirada</b>, <b>Hora devolução</b> e <b>Assinatura</b>. Usa o período e o turno escolhidos acima; aulas EAD e fora da sala não entram.</p>
-   <p><b>${nC}</b> sala(s) ocupada(s) em <b>${nD}</b> dia(s) no período.</p>
-   <div class="bar" style="margin:0"><button class="pri" data-act="arqChPdf" ${nC ? '' : 'disabled'}>Baixar PDF</button><button data-act="arqChXls" ${nC ? '' : 'disabled'}>Baixar Excel</button></div></div>`;
+   <p class="small muted">Para o administrativo imprimir todo dia: <b>uma folha por período</b> (manhã, tarde e noite; sábado só manhã e tarde) com <b>todas as salas</b> — menos biblioteca, sala da gerência, estágio e EAD. Quando a sala tem aula, já vêm horário, curso e docente; quando não tem, a linha fica em branco para preencher à mão. Colunas em branco: <b>Retirado por</b>, <b>Hora retirada</b>, <b>Hora devolução</b> e <b>Assinatura</b>. Usa o período e o turno escolhidos acima.</p>
+   <p><b>${F.length}</b> folha(s) · <b>${nS}</b> salas em cada folha.</p>
+   <div class="bar" style="margin:0"><button class="pri" data-act="arqChPdf" ${F.length ? '' : 'disabled'}>Baixar PDF</button><button data-act="arqChXls" ${F.length ? '' : 'disabled'}>Baixar Excel</button></div></div>`;
   return h.replace('<p class="small muted">Aulas EAD não entram na ocupação.', card + '<p class="small muted">Aulas EAD não entram na ocupação.'); }; }
-{ const s = MANUAL.find(x => /imprimir/i.test(x.t)) || MANUAL.find(x => x.id === 'mapa'); if (s) s.h += `<div class="mbox tip"><b>Controle de entrega das chaves</b> Em Arquivos para imprimir, escolha o dia (ou o período) e clique em <b>Baixar PDF</b> ou <b>Baixar Excel</b> no quadro 🔑. Sai uma folha por dia com período, sala, horário, curso e docente, e as colunas em branco para o nome de quem retirou a chave, a hora da retirada, a hora da devolução e a assinatura.</div>`; }
+{ const s = MANUAL.find(x => /imprimir/i.test(x.t)) || MANUAL.find(x => x.id === 'mapa'); if (s) s.h += `<div class="mbox tip"><b>Controle de entrega das chaves</b> Em Arquivos para imprimir, escolha o dia (ou o período) e clique em <b>Baixar PDF</b> ou <b>Baixar Excel</b> no quadro 🔑. Sai uma folha por dia e período (manhã, tarde e noite; sábado só manhã e tarde) com todas as salas — exceto biblioteca, gerência, estágio e EAD. Salas com aula já trazem horário, curso e docente; salas sem aula ficam com a linha em branco. Há e as colunas em branco para o nome de quem retirou a chave, a hora da retirada, a hora da devolução e a assinatura.</div>`; }
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
