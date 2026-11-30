@@ -3595,7 +3595,7 @@ ${dica('<p>O botão <b>“👁 Ver como consulta”</b>, no rodapé do menu, mos
 <p>${caminho('Cronograma')}. Três formas de ver:</p>
 <ul><li><b>Semana</b>: cartões por dia e turno, com turma, UC, docente, sala e horário. Eventos institucionais e dias não letivos aparecem no topo de cada dia.</li>
 <li><b>Linha do tempo</b>: cada turma numa linha, com as UCs ao longo dos meses.</li>
-<li><b>Formato planilha</b>: o mesmo jeito da planilha antiga (datas nas linhas, cursos nas colunas).</li></ul>
+<li><b>Formato planilha</b>: o mesmo jeito da planilha antiga (datas nas linhas, cursos nas colunas). <b>⬇ Baixar planilha</b> gera o Excel colorido com os filtros da tela (áreas, período, mês ou ano inteiro).</li></ul>
 <p>Use o filtro de <b>áreas</b> (marque uma ou várias; “Todas” mostra tudo — vale também no Formato planilha), <b>período</b>, a <b>busca</b> (curso, docente, sala) e a navegação de semanas/meses. Clicar numa turma abre o cronograma completo dela.</p>
 ${lei('<ul><li>Selo <b>EAD</b> = aula a distância (sem sala).</li><li>Etiquetas como <b>Visita técnica</b>, <b>Estágio</b>, <b>Avaliação</b> = informação do dia lançada pela coordenação; “sala livre” ou “fora da sala 20:00–21:30” indicam que a turma não estará na sala nesse período.</li><li>Dias em destaque no cabeçalho = feriado, emenda, sem aula ou expediente parcial.</li></ul>')}` },
   { id: 'agenda', g: 'Consulta', t: 'Agenda do docente', who: 'all', h: `
@@ -7439,6 +7439,64 @@ const semDocPill = t => { const L = semDocAulas(t); return L.length ? `<span cla
     return m.replace(/(<span class="pill">(?:\d+ UCs|sem UCs)<\/span>)/, '$1' + p).replace('<span class="pill ok">sem alertas</span>', ''); }); }; }
 { const vt = viewTurma; viewTurma = function () { let h = vt(); const t = S.turmas[V.tid]; if (!t || !R[t.id]) return h; const p = semDocPill(t); if (!p) return h;
   return h.replace(/(<span class="pill">Término previsto: <b>[^<]*<\/b>[^<]*<\/span>)/, '$1' + p); }; }
+
+// ===== Cronograma → Formato planilha: baixar Excel colorido respeitando os filtros da tela =====
+function cronPlanXls() {
+  const days = rangeDays(); const d0 = days[0], d1 = days[days.length - 1];
+  const ts = Object.values(S.turmas).filter(t => R[t.id] && areaOk(t.area) && (!V.cPer || t.per === V.cPer) && R[t.id].aulas.some(a => a.ds >= d0 && a.ds <= d1))
+    .sort((a, b) => (PER_ORD[a.per] - PER_ORD[b.per]) || (a.ini || '').localeCompare(b.ini || ''));
+  if (!ts.length) return toast('Nenhuma turma com aula no período escolhido');
+  const nd = {}, map = {};
+  for (const t of ts) { map[t.id] = {}; let mx = 1; for (const a of R[t.id].aulas) { if (a.ds < d0 || a.ds > d1) continue; map[t.id][a.ds] = a; mx = Math.max(mx, (a.docs || []).length); } nd[t.id] = Math.min(5, mx); }
+  const span = t => 3 + nd[t.id]; const NC = 3 + ts.reduce((s, t) => s + span(t), 0);
+  const col = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const rows = [], merges = []; const add = (cells, h) => { rows.push({ h, cells }); return rows.length; };
+  const PCOR = { 'Manhã': '#B54708', 'Tarde': '#C4320A', 'Noite': '#3538CD', 'Sábado': '#067647' }, PFUN = PER_COLOR;
+  const T0 = '#0F4C5C'; const B = '#B9C6CF';
+  const full = (v, s, h) => { const n = add(Array.from({ length: NC }, (_, i) => ({ v: i ? '' : v, s })), h); merges.push(`A${n}:${col(NC - 1)}${n}`); return n; };
+  const areas = (V.areas || []).length ? V.areas.join(', ') : 'todas as áreas';
+  full('Cronograma — formato planilha · ' + (V.cAno ? 'Ano ' + V.mes.slice(0, 4) : MESESL[+V.mes.slice(5) - 1] + ' ' + V.mes.slice(0, 4)), { b: 1, sz: 15, color: '#FFFFFF', fill: T0, valign: 'center' }, 30);
+  full(`Filtros: ${areas} · ${V.cPer || 'todos os períodos'} · ${ts.length} turma(s) · gerado em ${br(HOJE)}`, { sz: 10, color: T0, fill: '#D9EEF0', valign: 'center' }, 20);
+  full('Legenda:  verde = aula presencial   ·   lilás = EAD   ·   amarelo = dia financeiro   ·   roxo claro = reposição   ·   cinza = sem aula (feriado, emenda, recesso)   ·   vermelho = docente em 2 turmas   ·   rosa = férias/afastamento', { sz: 9, color: '#475467', fill: '#F8FAFC', valign: 'center' }, 18);
+  const hs = (fill, color, extra) => Object.assign({ b: 1, color: color || '#101828', fill, border: B, align: 'center', valign: 'center', wrap: 1 }, extra || {});
+  // cabeçalho em 5 linhas (como na tela)
+  const r1 = [{ v: 'Data', s: hs('#344054', '#FFFFFF') }, { v: 'Dia', s: hs('#344054', '#FFFFFF') }, { v: 'Dia sem aula / ocorrência', s: hs('#344054', '#FFFFFF') }];
+  const r2 = [{ v: '', s: hs('#344054') }, { v: '', s: hs('#344054') }, { v: '', s: hs('#344054') }], r3 = r2.map(x => ({ ...x })), r4 = r2.map(x => ({ ...x })), r5 = r2.map(x => ({ ...x }));
+  const startRow = rows.length + 1; let c = 3; const per = [...new Set(ts.map(t => t.per))];
+  for (const p of per) { const g = ts.filter(t => t.per === p); const w = g.reduce((s, t) => s + span(t), 0); for (let i = 0; i < w; i++) r1.push({ v: i ? '' : String(p).toUpperCase(), s: hs(PCOR[p] || '#475467', '#FFFFFF', { sz: 11 }) }); merges.push(`${col(c)}${startRow}:${col(c + w - 1)}${startRow}`); c += w; }
+  c = 3;
+  for (const t of ts) { const r = R[t.id]; const w = span(t); const bg = PFUN[t.per] || '#F2F4F7';
+    const info3 = `Início: ${br(r.inicio || t.ini)} · Término: ${br(r.fim)}`, info4 = `${r.total} aulas · ${(t.dias || []).map(d => WD[d]).join(' ')} · ${t.hi}–${t.hf}${+t.ead ? ' · EAD ' + WD[t.ead] : ''}`;
+    for (let i = 0; i < w; i++) { r2.push({ v: i ? '' : t.nome + (t.sigla ? ' · ' + t.sigla : ''), s: hs(bg, '#101828', { sz: 10 }) }); r3.push({ v: i ? '' : info3, s: hs('#FFFFFF', '#475467', { b: 0, sz: 9 }) }); r4.push({ v: i ? '' : info4, s: hs('#FFFFFF', '#475467', { b: 0, sz: 9 }) }); }
+    ['Sala', 'Aula', 'UC · aula da UC'].concat(Array.from({ length: nd[t.id] }, (_, i) => 'Docente ' + (i + 1))).forEach(v => r5.push({ v, s: hs('#E4E7EC', '#344054', { sz: 9 }) }));
+    for (const k of [1, 2, 3]) merges.push(`${col(c)}${startRow + k}:${col(c + w - 1)}${startRow + k}`); c += w; }
+  add(r1, 24); add(r2, 34); add(r3, 16); add(r4, 16); add(r5, 20);
+  for (const k of [0, 1, 2]) merges.push(`${col(k)}${startRow}:${col(k)}${startRow + 4}`);
+  // corpo
+  let lastM = '';
+  for (const d of days) {
+    if (V.cAno && d.slice(0, 7) !== lastM) { lastM = d.slice(0, 7); full(MESESL[+lastM.slice(5) - 1] + ' ' + lastM.slice(0, 4), { b: 1, color: '#FFFFFF', fill: '#475467', valign: 'center' }, 20); }
+    const ci = calInfo(d); const offS = ci ? { fill: '#E9ECF0', color: '#667085' } : {};
+    const base = Object.assign({ border: B, valign: 'center', sz: 9 }, offS);
+    const cells = [{ v: br(d), s: Object.assign({}, base, { b: 1 }) }, { v: WD[wd(d)], s: Object.assign({}, base, { align: 'center' }) }, { v: ci ? ci.mot : '', s: Object.assign({}, base, { i: 1, wrap: 1 }) }];
+    for (const t of ts) { const a = map[t.id][d];
+      if (!a) { for (let i = 0; i < span(t); i++) cells.push({ v: '', s: Object.assign({ border: B }, ci ? { fill: '#E9ECF0' } : {}) }); continue; }
+      const u = R[t.id].units[a.ui] || {}; const fill = a.fin ? '#FEF0C7' : a.rep ? '#F4EBFF' : a.ead ? '#EFE9FF' : '#E6F6EC'; const s0 = { border: B, fill, valign: 'center', sz: 9 };
+      const sala = a.fin ? 'Financeiro' : a.rep ? 'Reposição' : a.ead ? 'EAD' : (typeof salaLivre === 'function' && salaLivre(a) ? salaLivreTxt(a) : a.sala || '');
+      const ucTxt = (u.num ? 'UC ' + u.num + ' · ' : '') + (u.nome || '') + (a.fin || a.rep ? '' : ' · aula ' + a.k + '/' + a.n);
+      cells.push({ v: sala, s: Object.assign({}, s0, { align: 'center', b: a.ead ? 1 : 0, color: a.ead ? '#5925DC' : '#101828' }) }, { v: a.num == null ? '' : a.num, s: Object.assign({}, s0, { align: 'center' }) }, { v: ucTxt, s: Object.assign({}, s0, { wrap: 1, thick: ucColor(a.ui) }) });
+      for (let i = 0; i < nd[t.id]; i++) { const n = (a.docs || [])[i] || ''; const k = n ? docClass(a, n) : ''; const dc = k === 'conf' ? { fill: '#F9D2CD', color: '#9D1C12', b: 1 } : k === 'fer' ? { fill: '#FBD3EA', color: '#8F0F55', b: 1 } : {};
+        cells.push({ v: n, s: Object.assign({}, s0, dc) }); }
+    }
+    add(cells, 28);
+  }
+  const cols = [11, 5, 22]; for (const t of ts) { cols.push(12, 6, 34); for (let i = 0; i < nd[t.id]; i++) cols.push(18); }
+  const nome = 'Cronograma ' + (V.cAno ? V.mes.slice(0, 4) : V.mes) + (V.cPer ? ' ' + V.cPer : '') + '.xlsx';
+  saveFile(nome, XLX.build({ name: 'Cronograma', cols, rows, merges, freeze: startRow + 4 }));
+}
+ACT.cronPlanXls = () => cronPlanXls();
+{ const vp = viewCronogramaPlanilha; viewCronogramaPlanilha = function () { const h = vp();
+  return h.replace(/(<label class="chip [^"]*" data-set="cAno"[^>]*>Ano inteiro<\/label>)/, '$1<span class="grow"></span><button class="pri" data-act="cronPlanXls" title="Baixa esta planilha em Excel, com os filtros da tela">⬇ Baixar planilha</button>'); }; }
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
