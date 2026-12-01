@@ -5525,9 +5525,13 @@ Object.assign(ACT, {
 });
 document.addEventListener('input', e => { const el = e.target; if (el.dataset && el.dataset.dmsq != null) { V.dmsQ = el.value; const q = el.value.toLowerCase(); document.querySelectorAll('.dml label').forEach(l => l.style.display = l.dataset.dmsn.includes(q) ? '' : 'none'); } });
 function view70(ano, H, docs) {
+  ano = +ano;
   const meta = +S.cfg.meta || 0.7, tol = +S.cfg.tol || 0.05;
   const per = V.p70 != null ? V.p70 : String(+V.mes.slice(5) - 1); const anoTodo = per === 'ano';
-  let h = `<div class="bar filters"><select data-in="p70"><option value="ano" ${anoTodo ? 'selected' : ''}>Ano inteiro (${ano})</option>${MESESL.map((m, i) => `<option value="${i}" ${String(i) === per ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+  const anos = [...new Set([+S.cfg.ano - 1, +S.cfg.ano, +S.cfg.ano + 1, +S.cfg.ano + 2, ano])].sort();
+  const areas = (S.cfg.areas || []).slice();
+  if (V.a70 === '__sem') docs = docs.filter(d => !docAreas(d).length); else if (V.a70) docs = docs.filter(d => docAreas(d).includes(V.a70));
+  let h = `<div class="bar filters"><label class="small muted" style="align-self:center">Ano</label><select data-in="ano">${anos.map(y => `<option ${y === ano ? 'selected' : ''}>${y}</option>`).join('')}</select><label class="small muted" style="align-self:center">Período</label><select data-in="p70"><option value="ano" ${anoTodo ? 'selected' : ''}>Ano inteiro (${ano})</option>${MESESL.map((m, i) => `<option value="${i}" ${String(i) === per ? 'selected' : ''}>${m}</option>`).join('')}</select><label class="small muted" style="align-self:center">Área</label><select data-in="a70"><option value="">Todas as áreas</option>${areas.map(a => `<option ${V.a70 === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}<option value="__sem" ${V.a70 === '__sem' ? 'selected' : ''}>Docentes sem área cadastrada</option></select></div>
    <p class="small muted">Meta de aula: ${Math.round(meta * 100)}% (± ${Math.round(tol * 100)} p.p.) · verde = na meta · vermelho = aula acima (falta planejamento) · amarelo = abaixo (folga para alocar) · Turmas marcadas como planejamento e as de centro de custo terminado em 4060.0 contam no planejamento (30%), não em aula.</p>`;
   const conta = (d, meses) => { let c = 0, a = 0, at = 0; for (const i of meses) { c += cargaDisponivel(d, ano)[i]; a += ((H[d.nome] || {}).m || [])[i] || 0; at += ((H[d.nome] || {}).pl || [])[i] || 0; } return { c: r2(c), a: r2(a), at: r2(at) }; };
   const cel = ({ c, a, at }) => { const p = c ? a / c : 0; const cls = !a ? 'no' : p > meta + tol ? 'hi' : p < meta - tol ? 'lo' : 'ok';
@@ -5541,8 +5545,12 @@ function view70(ano, H, docs) {
     for (let i = 0; i < 12; i++) { const x = conta(d, [i]); tc += x.c; ta += x.a; tt += x.at; h += `<tr><td>${MESESL[i]}</td>${cel(x)}</tr>`; }
     return h + `<tr style="font-weight:700"><td>Ano</td>${cel({ c: r2(tc), a: r2(ta), at: r2(tt) })}</tr></table></div>`;
   }
+  // resumo por área (área do cadastro do docente; quem tem mais de uma área conta em cada uma)
+  { const all = S.docentes.filter(d => docOk(d.nome)); const L = (V.a70 && V.a70 !== '__sem' ? [V.a70] : areas).map(ar => { const ds = all.filter(d => docAreas(d).includes(ar)); const x = { c: 0, a: 0, at: 0 }; for (const d of ds) { const y = conta(d, meses); x.c += y.c; x.a += y.a; x.at += y.at; } return { ar, n: ds.length, x: { c: r2(x.c), a: r2(x.a), at: r2(x.at) } }; }).filter(z => z.n);
+    const sem = all.filter(d => !docAreas(d).length).length;
+    if (L.length) h += `<h2 style="margin:8px 0 4px">Por área · ${anoTodo ? 'ano de ' + ano : MESESL[+per] + ' de ' + ano}</h2><div class="tw" style="margin-bottom:12px"><table>${cab('Área', '<th class="num">Docentes</th>')}${L.map(z => `<tr><td><b>${esc(z.ar)}</b></td><td class="num">${z.n}</td>${cel(z.x)}</tr>`).join('')}</table></div>${sem && !V.a70 ? `<p class="small muted">${sem} docente(s) sem área cadastrada não entram no resumo por área — marque a área em Docentes e escalas.</p>` : ''}`; }
   let T = { c: 0, a: 0, at: 0 };
-  h += `<div class="tw"><table>${cab('Docente', '<th>Função</th>')}`;
+  h += `<h2 style="margin:8px 0 4px">Por docente${V.a70 && V.a70 !== '__sem' ? ' · ' + esc(V.a70) : ''}</h2><div class="tw"><table>${cab('Docente', '<th>Função</th>')}`;
   for (const d of docs) { const x = conta(d, meses); T.c += x.c; T.a += x.a; T.at += x.at; h += `<tr><td>${esc(d.nome)}</td><td class="small">${esc(d.funcao || '')}</td>${cel(x)}</tr>`; }
   if (docs.length > 1) h += `<tr style="font-weight:700"><td>Total (${docs.length} docentes)</td><td></td>${cel({ c: r2(T.c), a: r2(T.a), at: r2(T.at) })}</tr>`;
   return h + '</table></div>';
