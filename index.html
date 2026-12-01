@@ -1227,11 +1227,12 @@ function viewAlertas() {
   const tps = ['ucc', 'enc', 'exc', 'conf', 'inter', 'fer', 'comp', 'desl', 'esc', 'sala', 'cad', 'uc', 'desm', 'cdia', 'sdoc', 'liv', 'pctd', 'cc', 'sit'];
   const nOk = ALERTS.filter(a => a.ok).length, nPe = ALERTS.length - nOk;
   const AL = ALERTS.filter(a => V.alOk === 'ok' ? a.ok : V.alOk === 'all' ? true : !a.ok);
-  const cnt = {}; for (const a of AL) cnt[a.tp] = (cnt[a.tp] || 0) + 1;
+  const cnt = {}; const ALf = alFiltrados(AL.map(a => a), true); for (const a of ALf) cnt[a.tp] = (cnt[a.tp] || 0) + 1;
   let h = `<h1>Alertas</h1><div class="tabs"><button class="${!V.alOk ? 'on' : ''}" data-set="alOk" data-v=""><span class="pill bad">${nPe}</span> Pendentes</button><button class="${V.alOk === 'ok' ? 'on' : ''}" data-set="alOk" data-v="ok"><span class="pill okv">${nOk}</span> Analisados</button><button class="${V.alOk === 'all' ? 'on' : ''}" data-set="alOk" data-v="all">Todos (${ALERTS.length})</button></div>
-  <div class="tabs"><button class="${!V.alTp ? 'on' : ''}" data-set="alTp" data-v="">Todos os tipos (${AL.length})</button>${tps.filter(t => cnt[t]).map(t => `<button class="${V.alTp === t ? 'on' : ''}" data-set="alTp" data-v="${t}">${ALTL[t]} (${cnt[t]})</button>`).join('')}</div>`;
-  const L = AL.filter(a => (!V.alTp || a.tp === V.alTp) && (!V.alT || a.t.id === V.alT)).sort((a, b) => ((a.row && a.row.ds) || '').localeCompare((b.row && b.row.ds) || ''));
-  if (!L.length) return h + '<div class="card empty">Nenhum alerta. 🎉</div>';
+  <div class="tabs"><button class="${!V.alTp ? 'on' : ''}" data-set="alTp" data-v="">Todos os tipos (${ALf.length})</button>${tps.filter(t => cnt[t]).map(t => `<button class="${V.alTp === t ? 'on' : ''}" data-set="alTp" data-v="${t}">${ALTL[t]} (${cnt[t]})</button>`).join('')}</div>`;
+  const L = alFiltrados(AL);
+  h += alFiltroBar(AL, L);
+  if (!L.length) return h + '<div class="card empty">Nenhum alerta com esses filtros. 🎉</div>';
   h += alBulkBar(L);
   h += `<div class="tw"><table><tr><th class="alck"><input type="checkbox" data-alall title="Selecionar todos da lista" onclick="event.stopPropagation()" ${L.length && L.slice(0, 800).filter(a => !CONF_TP.has(a.tp)).every(a => ALSEL.has(alSelK(a))) ? 'checked' : ''}></th><th>Data</th><th>Tipo</th><th>Turma</th><th>Detalhe</th><th>Situação</th></tr>`;
   for (const a of L.slice(0, 800)) h += `<tr ${a.tp === 'aprov' ? `data-go="aprov"` : CONF_TP.has(a.tp) ? `data-go="conferencia"` : `data-open="${a.t.id}"`} data-ds="${a.row ? a.row.ds : ''}" style="cursor:pointer"><td class="alck" onclick="event.stopPropagation()">${CONF_TP.has(a.tp) ? '' : `<input type="checkbox" data-alsel="${esc(alSelK(a))}" ${ALSEL.has(alSelK(a)) ? 'checked' : ''}>`}</td><td class="nowrap">${a.row ? brs(a.row.ds) + ' ' + WD[a.row.w] : ''}</td><td><span class="at ${a.tp}">${ALT[a.tp]}</span></td><td class="small">${esc(a.t.nome)}</td><td class="small">${a.ok ? '<span style="color:#2563eb">✓ </span>' : ''}${esc(a.msg)}${a.ot && S.turmas[a.ot] ? ` <button class="sm alot" data-act="fixGo" data-t="${a.ot}" data-ds="${a.od || (a.row ? a.row.ds : '')}" data-f="${a.tp === 'inter' ? '' : a.tp}" title="Abrir ${esc(S.turmas[a.ot].nome)} neste dia">Abrir ${esc(S.turmas[a.ot].sigla || 'outra turma')} ›</button>` : ''}</td><td class="nowrap">${CONF_TP.has(a.tp) ? '<span class="small muted">na Conferência</span>' : a.ok ? `<span class="pill okv" title="${esc(alvInfo(a))}">✓ analisado</span> <button class="sm" data-act="alOkG" data-i="${ALERTS.indexOf(a)}" title="Voltar para pendente">↺</button>` : `<button class="sm" data-act="alOkG" data-i="${ALERTS.indexOf(a)}">✓ Analisado</button>`}</td></tr>`;
@@ -4798,7 +4799,7 @@ const alSelK = a => a.t.id + '§' + alKey(a);
 function alBulkBar(L) {
   const tur = [...new Map(ALERTS.filter(a => !CONF_TP.has(a.tp)).map(a => [a.t.id, a.t])).values()].sort((x, y) => x.nome.localeCompare(y.nome));
   const vis = L.filter(a => !CONF_TP.has(a.tp)); const nSel = ALERTS.filter(a => ALSEL.has(alSelK(a))).length;
-  return `<div class="bar filters albulk"><label class="small">Turma <select data-in="alT"><option value="">Todas</option>${tur.map(t => `<option value="${t.id}" ${V.alT === t.id ? 'selected' : ''}>${esc(t.nome)}</option>`).join('')}</select></label>
+  return `<div class="bar filters albulk">
    <span class="grow"></span><span class="small muted">${nSel ? `<b>${nSel}</b> selecionado(s)` : 'Marque as caixas para analisar em bloco'}</span>
    <button class="sm" data-act="alSelTodos" ${vis.length ? '' : 'disabled'}>Selecionar os ${Math.min(vis.length, 800)} da lista</button>
    ${nSel ? `<button class="sm pri" data-act="alBulk" data-on="1">✓ Marcar ${nSel} como analisado(s)</button><button class="sm" data-act="alBulk" data-on="">↺ Voltar ${nSel} para pendente</button><button class="sm" data-act="alSelLimpa">Limpar seleção</button>` : ''}</div>`;
@@ -7639,6 +7640,50 @@ Object.assign(ACT, { arqChPdf: () => chavesPdf(), arqChXls: () => chavesXls() })
    <div class="bar" style="margin:0"><button class="pri" data-act="arqChPdf" ${F.length ? '' : 'disabled'}>Baixar PDF</button><button data-act="arqChXls" ${F.length ? '' : 'disabled'}>Baixar Excel</button></div></div>`;
   return h.replace('<p class="small muted">Aulas EAD não entram na ocupação.', card + '<p class="small muted">Aulas EAD não entram na ocupação.'); }; }
 { const s = MANUAL.find(x => /imprimir/i.test(x.t)) || MANUAL.find(x => x.id === 'mapa'); if (s) s.h += `<div class="mbox tip"><b>Controle de entrega das chaves</b> Em Arquivos para imprimir, escolha o dia (ou o período) e clique em <b>Baixar PDF</b> ou <b>Baixar Excel</b> no quadro 🔑. Sai uma folha por dia e período (manhã, tarde e noite; sábado só manhã e tarde) com todas as salas — exceto biblioteca, gerência, estágio e EAD. Salas com aula já trazem horário, curso e docente; salas sem aula ficam com a linha em branco. Há e as colunas em branco para o nome de quem retirou a chave, a hora da retirada, a hora da devolução e a assinatura.</div>`; }
+
+// ===== Alertas: filtros por área, turma, período e data + planilha para impressão =====
+const alArea = a => (a.t && a.t.area) || '';
+const alDs = a => (a.row && a.row.ds) || '';
+function alFiltrados(AL, semTipo) {
+  return AL.filter(a => (semTipo || !V.alTp || a.tp === V.alTp) && (!V.alT || (a.t && a.t.id === V.alT)) && (!V.alA || alArea(a) === V.alA)
+    && (!V.alPer || (a.t && a.t.per === V.alPer)) && (!V.alDe || !alDs(a) || alDs(a) >= V.alDe) && (!V.alAte || !alDs(a) || alDs(a) <= V.alAte))
+    .sort((a, b) => alDs(a).localeCompare(alDs(b)));
+}
+function alFiltroBar(AL, L) {
+  if (V.alT && V.alA && S.turmas[V.alT] && S.turmas[V.alT].area !== V.alA) V.alT = '';
+  const areas = [...new Set(AL.map(alArea).filter(Boolean))].sort();
+  const ts = Object.values(S.turmas).filter(t => !V.alA || t.area === V.alA).sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
+  const pers = [...new Set(Object.values(S.turmas).map(t => t.per).filter(Boolean))].sort();
+  const ativo = V.alA || V.alT || V.alPer || V.alDe || V.alAte;
+  return `<div class="bar filters" style="margin:6px 0">
+   <select data-in="alA"><option value="">Todas as áreas</option>${areas.map(a => `<option ${V.alA === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+   <select data-in="alT" style="max-width:280px"><option value="">Todas as turmas</option>${ts.map(t => `<option value="${t.id}" ${V.alT === t.id ? 'selected' : ''}>${esc(t.nome)}${t.cod ? ' · ' + esc(t.cod) : ''}${t.per ? ' (' + esc(t.per) + ')' : ''}</option>`).join('')}</select>
+   <select data-in="alPer"><option value="">Todos os períodos</option>${pers.map(p => `<option ${V.alPer === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+   <label class="small muted" style="align-self:center">de</label><input type="date" data-in="alDe" value="${esc(V.alDe || '')}">
+   <label class="small muted" style="align-self:center">até</label><input type="date" data-in="alAte" value="${esc(V.alAte || '')}">
+   ${ativo ? '<button class="sm" data-act="alLimpaF">Limpar filtros</button>' : ''}
+   <span class="grow"></span><span class="small muted" style="align-self:center">${L.length} alerta(s)</span>
+   <button class="pri" data-act="alXls" ${L.length ? '' : 'disabled'}>⬇ Baixar planilha para impressão</button></div>`;
+}
+function alXls() {
+  const AL = ALERTS.filter(a => V.alOk === 'ok' ? a.ok : V.alOk === 'all' ? true : !a.ok); const L = alFiltrados(AL);
+  if (!L.length) return toast('Nenhum alerta com esses filtros');
+  const B = '#98A2B3', rows = [], merges = [];
+  const add = (cells, h) => { rows.push({ h, cells }); return rows.length; };
+  const tN = V.alT && S.turmas[V.alT] ? S.turmas[V.alT].nome : '';
+  const filtros = [V.alTp ? 'Tipo: ' + ALTL[V.alTp] : 'Todos os tipos', V.alA ? 'Área: ' + V.alA : 'Todas as áreas', tN ? 'Turma: ' + tN : '', V.alPer ? 'Período: ' + V.alPer : '', V.alDe ? 'de ' + br(V.alDe) : '', V.alAte ? 'até ' + br(V.alAte) : '', V.alOk === 'ok' ? 'Analisados' : V.alOk === 'all' ? 'Pendentes e analisados' : 'Pendentes'].filter(Boolean).join(' · ');
+  const NC = 8, col = i => String.fromCharCode(65 + i);
+  let r = add(Array.from({ length: NC }, (_, i) => ({ v: i ? '' : 'Alertas do cronograma', s: { b: 1, sz: 15, color: '#FFFFFF', fill: '#0F4C5C', valign: 'center' } })), 30); merges.push(`A${r}:${col(NC - 1)}${r}`);
+  r = add(Array.from({ length: NC }, (_, i) => ({ v: i ? '' : filtros + ' · ' + L.length + ' alerta(s) · gerado em ' + new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), s: { i: 1, sz: 10, color: '#344054', fill: '#E6F1F3', valign: 'center', wrap: 1 } })), 22); merges.push(`A${r}:${col(NC - 1)}${r}`);
+  add(['Data', 'Tipo', 'Área', 'Turma', 'Oferta', 'Período', 'Detalhe', 'Situação / providência'].map(v => ({ v, s: { b: 1, color: '#FFFFFF', fill: '#475467', border: B, align: 'center', valign: 'center', wrap: 1 } })), 26);
+  let z = 0;
+  for (const a of L) { const t = a.t || {}; const s = { border: B, valign: 'top', wrap: 1, sz: 10, fill: z++ % 2 ? '#F8FAFC' : '#FFFFFF' };
+    const cor = (typeof areaColor === 'function' && t.area) ? clarear(areaColor(t.area), 0.8) : s.fill;
+    add([{ v: alDs(a) ? br(alDs(a)) + ' ' + WD[wd(alDs(a))] : '', s: Object.assign({}, s, { align: 'center' }) }, { v: ALT[a.tp] || a.tp, s: Object.assign({}, s, { b: 1 }) }, { v: t.area || '', s: Object.assign({}, s, { fill: cor }) }, { v: t.nome || '', s }, { v: t.cod || '', s }, { v: t.per || '', s: Object.assign({}, s, { align: 'center' }) }, { v: a.msg || '', s }, { v: a.ok ? '✓ analisado' : '', s }], Math.max(30, Math.ceil((a.msg || '').length / 60) * 15)); }
+  saveFile('Alertas' + (V.alA ? '-' + V.alA.replace(/[^\wÀ-ú]+/g, '_') : '') + '.xlsx', XLX.build({ name: 'Alertas', cols: [13, 18, 16, 34, 14, 10, 60, 30], rows, merges, freeze: 3 }));
+}
+Object.assign(ACT, { alXls: () => alXls(), alLimpaF: () => { V.alA = V.alT = V.alPer = V.alDe = V.alAte = ''; render(); } });
+{ const s = MANUAL.find(x => x.id === 'alertas') || MANUAL.find(x => /alerta/i.test(x.t)); if (s) s.h += `<div class="mbox tip"><b>Filtrar e imprimir alertas</b> Escolha o tipo (ex.: <i>Sem docente</i>) e, na linha de filtros, a <b>área</b>, a turma, o período e as datas. Clique em <b>⬇ Baixar planilha para impressão</b>: sai um Excel colorido só com os alertas filtrados, com data, tipo, área, turma, oferta, período, detalhe e uma coluna para anotar a providência.</div>`; }
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
