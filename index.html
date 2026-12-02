@@ -956,7 +956,8 @@ function render() {
   if (!V.area) { const ts = Object.values(S.turmas); V.area = S.cfg.areas.find(a => ts.some(t => t.area === a)) || S.cfg.areas[0] || ''; }
   V.ano = V.ano || S.cfg.ano;
   const f = { estagios: viewEstagios, tutorial: viewTutorial, aprov: viewAprov, pctd: viewPctd, edu: viewEdu, livros: viewLivros, cursos: viewCursos, comites: viewComites, espacos: viewEspacos, eventos: viewEventos, acessos: viewAcessos, manual: viewManual, ajuda: viewManualC, rateio: viewRateio, meta: viewMeta, alunos: viewAlunos, conferencia: viewConferencia, cc: viewCC, inicio: viewInicio, cronograma: viewCronograma, agenda: viewAgenda, letivo: viewLetivo, mapa: viewMapa, turmas: viewTurmas, turma: canWrite() ? viewTurma : viewTurmaRO, area: viewCronograma, docentes: viewDocentes, calendario: viewCal, salas: viewSalas, horas: viewHoras, alertas: viewAlertas, dados: viewDados }[V.view] || viewInicio;
-  try { m.innerHTML = f(); V.lastOk = V.view; V.lastOkT = V.tid; } catch (e) { console.error(e); const vt = V.lastOk && V.lastOk !== V.view ? V.lastOk : 'inicio';
+  const keepSc = V._scV === V.view + '|' + (V.tid || '') ? [window.scrollY, [...m.querySelectorAll('.tw')].map(e => e.scrollTop)] : null; V._scV = V.view + '|' + (V.tid || '');
+  try { m.innerHTML = f(); if (keepSc && !V.hl) { const tw = m.querySelectorAll('.tw'); keepSc[1].forEach((y, i) => { if (tw[i] && y) tw[i].scrollTop = y; }); } V.lastOk = V.view; V.lastOkT = V.tid; } catch (e) { console.error(e); const vt = V.lastOk && V.lastOk !== V.view ? V.lastOk : 'inicio';
     m.innerHTML = `<div class="card empty"><p><b>Não foi possível mostrar esta tela.</b></p><p class="small muted">Seus dados não foram afetados. Volte para onde estava e, se o erro continuar, envie esta mensagem para o suporte: <code>${esc(String(e && e.message || e).slice(0, 160))}</code></p>
      <div class="bar" style="justify-content:center"><button class="pri" data-act="errVolta" data-v="${vt}">↩ Voltar para onde estava</button><button data-act="errInicio">Ir para o Início</button></div></div>`; }
   document.documentElement.style.setProperty('--hh', document.querySelector('header').offsetHeight + 'px');
@@ -7406,8 +7407,8 @@ Object.assign(ACT, {
 });
 document.addEventListener('change', e => {
   const el = e.target; if (!el.dataset || V.view !== 'estagios' || !canWrite()) return;
-  if (el.dataset.escp) { const c = campoOf(el.dataset.id); if (!c) return; const s = new Set(campoPers(c)); if (el.checked) s.add(el.dataset.escp); else s.delete(el.dataset.escp); c.pers = CP_PERS.filter(x => s.has(x)); saveCfg(); refresh(); return; }
-  if (el.dataset.esc) { const c = campoOf(el.dataset.id); if (!c) return; c[el.dataset.esc] = el.dataset.esc === 'pg' ? (el.value === '' ? '' : Math.max(1, +el.value || 1)) : el.value.trim(); saveCfg(); refresh(); return; }
+  if (el.dataset.escp) { const c = campoOf(el.dataset.id); if (!c) return; const s = new Set(campoPers(c)); if (el.checked) s.add(el.dataset.escp); else s.delete(el.dataset.escp); c.pers = CP_PERS.filter(x => s.has(x)); saveCfg(); return; }
+  if (el.dataset.esc) { const c = campoOf(el.dataset.id); if (!c) return; c[el.dataset.esc] = el.dataset.esc === 'pg' ? (el.value === '' ? '' : Math.max(1, +el.value || 1)) : el.value.trim(); if (el.dataset.esc === 'pg') el.value = c.pg; saveCfg(); return; }
   if (el.dataset.esp) { V.esHoje = el.checked; return render(); }
   if (el.dataset.esdt) { V[el.dataset.esdt] = el.value; return render(); }
   const t = el.dataset.tid && S.turmas[el.dataset.tid]; if (!t) return; const ds = el.dataset.ds;
