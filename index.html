@@ -1692,10 +1692,10 @@ function viewCronogramaPlanilha() {
     .sort((a, b) => (PER_ORD[a.per] - PER_ORD[b.per]) || (a.ini || '').localeCompare(b.ini || ''));
   let h = `<div class="bar filters">${areaMulti()}<select data-in="cPer">${opt(PERS, V.cPer || '', 'Todos os períodos')}</select>${V.cAno ? `<input type="number" data-in="cAnoN" value="${V.mes.slice(0, 4)}" style="width:90px">` : mesNav()}
    <label class="chip ${V.cAno ? 'on' : ''}" data-set="cAno" data-v="${V.cAno ? '' : '1'}">Ano inteiro</label></div>
-  <div class="legend"><span><i class="sw" style="background:#e6f6ec"></i>dia de aula</span><span><i class="sw" style="background:#efe9ff"></i>EAD</span><span><i class="sw" style="background:#e9ecf0"></i>sem aula (feriado, emenda, recesso)</span>${canWrite() ? '<span><i class="sw" style="background:#f9d2cd"></i>docente em 2 turmas</span><span><i class="sw" style="background:#fbd3ea"></i>férias/afastamento</span><span><i class="sw" style="background:#cdeed9"></i>fora da escala</span>' : ''}</div>`;
+  <div class="legend"><span><i class="sw" style="background:#e6f6ec"></i>dia de aula</span><span><i class="sw" style="background:#efe9ff"></i>EAD</span><span><i class="sw" style="background:#e9ecf0"></i>sem aula (feriado, emenda, recesso)</span><span><i class="sw" style="background:#FEE4E2"></i>aula cancelada</span><span><i class="sw" style="background:#F4F3FF"></i>dia da turma sem aula (ex.: EAD sem carga)</span><span><i class="sw" style="background:#FEF0C7"></i>financeiro</span><span><i class="sw" style="background:#F4EBFF"></i>reposição</span>${canWrite() ? '<span><i class="sw" style="background:#f9d2cd"></i>docente em 2 turmas</span><span><i class="sw" style="background:#fbd3ea"></i>férias/afastamento</span><span><i class="sw" style="background:#cdeed9"></i>fora da escala</span>' : ''}</div>`;
   if (!ts.length) return h + '<div class="card empty">Nenhuma turma das áreas escolhidas com aula no período.</div>';
   const nd = {}; const map = {};
-  for (const t of ts) { map[t.id] = {}; let mx = 1; for (const a of R[t.id].aulas) { if (a.ds < d0 || a.ds > d1) continue; map[t.id][a.ds] = a; mx = Math.max(mx, a.docs.length); } nd[t.id] = Math.min(5, mx); }
+  const VZ = {}; for (const t of ts) { VZ[t.id] = cpVazios(t); map[t.id] = {}; let mx = 1; for (const a of R[t.id].aulas) { a._t = t.id; if (a.ds < d0 || a.ds > d1) continue; map[t.id][a.ds] = a; mx = Math.max(mx, a.docs.length); } nd[t.id] = Math.min(5, mx); }
   const span = t => 3 + nd[t.id];
   const pers = [...new Set(ts.map(t => t.per))];
   let r1 = '<tr><th class="stk" rowspan="5">Data</th><th rowspan="5">Dia</th><th rowspan="5" class="occ">Dia sem aula / ocorrência</th>';
@@ -1717,9 +1717,9 @@ function viewCronogramaPlanilha() {
     body += `<tr><td class="stk nowrap${off}"><b>${brs(d)}</b> <span class="small muted">${WD[wd(d)]}</span></td><td class="${off}">${WD[wd(d)]}</td><td class="occ small${off}">${ci ? esc(ci.mot) : ''}</td>`;
     for (const t of ts) {
       const a = map[t.id][d];
-      if (!a) { body += `<td class="e${off}" colspan="${span(t)}"></td>`; continue; }
+      if (!a) { const z = VZ[t.id][d]; body += z ? `<td class="small" colspan="${span(t)}" data-open="${t.id}" data-ds="${d}" style="cursor:pointer;background:${CPV_COR[z.k][0]};color:${CPV_COR[z.k][1]};font-weight:600">${esc(z.txt)}</td>` : `<td class="e${off}" colspan="${span(t)}"></td>`; continue; }
       const u = R[t.id].units[a.ui]; const c = a.ead ? 'ead' : 'aula';
-      body += `<td class="${c}" data-open="${t.id}" data-ds="${d}">${a.ead ? 'EAD' : esc(a.sala || '')}</td><td class="${c} num" data-open="${t.id}" data-ds="${d}">${a.num}</td><td class="${c} uc" data-open="${t.id}" data-ds="${d}" title="${esc(u.nome)}"><span class="dot" style="background:${ucColor(a.ui)}"></span> ${esc(u.num ? 'UC ' + u.num + ' · ' : '')}${esc((u.nome || '').slice(0, 34))}${(u.nome || '').length > 34 ? '…' : ''} · aula ${a.k}/${a.n}${infoTxt(a.o) ? ' ' + infoBadge(a.o, true) : ''}</td>`;
+      body += `<td class="${c}" data-open="${t.id}" data-ds="${d}">${a.ead ? 'EAD' : esc(a.sala || '')}</td><td class="${c} num" data-open="${t.id}" data-ds="${d}" style="${a.fin ? 'background:#FEF0C7' : a.rep ? 'background:#F4EBFF' : ''}">${a.num == null ? (a.fin ? '💰 Financeiro' : a.rep ? '🔁 Reposição' : '') : a.num}</td><td class="${c} uc" data-open="${t.id}" data-ds="${d}" title="${esc(u.nome)}" ${infoTxt(a.o) || cpNotas(a, true).length ? 'style="white-space:normal;max-width:none"' : ''}><span class="dot" style="background:${ucColor(a.ui)}"></span> ${esc(u.num ? 'UC ' + u.num + ' · ' : '')}${esc((u.nome || '').slice(0, 34))}${(u.nome || '').length > 34 ? '…' : ''}${a.fin || a.rep ? '' : ` · aula ${a.k}/${a.n}`}${infoTxt(a.o) ? ' ' + infoBadge(a.o, true) : ''}${cpNotas(a, true).map(x => ` <span class="infob sm" style="background:#FFF7E6;color:#93370D">${esc(x)}</span>`).join('')}</td>`;
       for (let i = 0; i < nd[t.id]; i++) { const n = a.docs[i]; body += `<td class="${c} doc ${n && canWrite() ? 'd-' + docClass(a, n) : ''}">${n ? esc(n) : ''}</td>`; }
     }
     body += '</tr>';
@@ -7461,7 +7461,7 @@ function cronPlanXls() {
     .sort((a, b) => (PER_ORD[a.per] - PER_ORD[b.per]) || (a.ini || '').localeCompare(b.ini || ''));
   if (!ts.length) return toast('Nenhuma turma com aula no período escolhido');
   const nd = {}, map = {};
-  for (const t of ts) { map[t.id] = {}; let mx = 1; for (const a of R[t.id].aulas) { if (a.ds < d0 || a.ds > d1) continue; map[t.id][a.ds] = a; mx = Math.max(mx, (a.docs || []).length); } nd[t.id] = Math.min(5, mx); }
+  const VZ = {}; for (const t of ts) { VZ[t.id] = cpVazios(t); map[t.id] = {}; let mx = 1; for (const a of R[t.id].aulas) { a._t = t.id; if (a.ds < d0 || a.ds > d1) continue; map[t.id][a.ds] = a; mx = Math.max(mx, (a.docs || []).length); } nd[t.id] = Math.min(5, mx); }
   const span = t => 3 + nd[t.id]; const NC = 3 + ts.reduce((s, t) => s + span(t), 0);
   const col = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const rows = [], merges = []; const add = (cells, h) => { rows.push({ h, cells }); return rows.length; };
@@ -7471,7 +7471,7 @@ function cronPlanXls() {
   const areas = (V.areas || []).length ? V.areas.join(', ') : 'todas as áreas';
   full('Cronograma — formato planilha · ' + (V.cAno ? 'Ano ' + V.mes.slice(0, 4) : MESESL[+V.mes.slice(5) - 1] + ' ' + V.mes.slice(0, 4)), { b: 1, sz: 15, color: '#FFFFFF', fill: T0, valign: 'center' }, 30);
   full(`Filtros: ${areas} · ${V.cPer || 'todos os períodos'} · ${ts.length} turma(s) · gerado em ${br(HOJE)}`, { sz: 10, color: T0, fill: '#D9EEF0', valign: 'center' }, 20);
-  full('Legenda:  verde = aula presencial   ·   lilás = EAD   ·   amarelo = dia financeiro   ·   roxo claro = reposição   ·   cinza = sem aula (feriado, emenda, recesso)   ·   vermelho = docente em 2 turmas   ·   rosa = férias/afastamento', { sz: 9, color: '#475467', fill: '#F8FAFC', valign: 'center' }, 18);
+  full('Legenda:  verde = aula presencial   ·   lilás = EAD   ·   vermelho claro = aula cancelada   ·   lilás claro = dia EAD/da turma sem aula   ·   amarelo = dia financeiro   ·   roxo claro = reposição   ·   cinza = sem aula (feriado, emenda, recesso)   ·   vermelho = docente em 2 turmas   ·   rosa = férias/afastamento', { sz: 9, color: '#475467', fill: '#F8FAFC', valign: 'center' }, 18);
   const hs = (fill, color, extra) => Object.assign({ b: 1, color: color || '#101828', fill, border: B, align: 'center', valign: 'center', wrap: 1 }, extra || {});
   // cabeçalho em 5 linhas (como na tela)
   const r1 = [{ v: 'Data', s: hs('#344054', '#FFFFFF') }, { v: 'Dia', s: hs('#344054', '#FFFFFF') }, { v: 'Dia sem aula / ocorrência', s: hs('#344054', '#FFFFFF') }];
@@ -7492,19 +7492,19 @@ function cronPlanXls() {
     if (V.cAno && d.slice(0, 7) !== lastM) { lastM = d.slice(0, 7); full(MESESL[+lastM.slice(5) - 1] + ' ' + lastM.slice(0, 4), { b: 1, color: '#FFFFFF', fill: '#475467', valign: 'center' }, 20); }
     const ci = calInfo(d); const offS = ci ? { fill: '#E9ECF0', color: '#667085' } : {};
     const base = Object.assign({ border: B, valign: 'center', sz: 9 }, offS);
-    const cells = [{ v: br(d), s: Object.assign({}, base, { b: 1 }) }, { v: WD[wd(d)], s: Object.assign({}, base, { align: 'center' }) }, { v: ci ? ci.mot : '', s: Object.assign({}, base, { i: 1, wrap: 1 }) }];
+    const vzM = []; const cells = [{ v: br(d), s: Object.assign({}, base, { b: 1 }) }, { v: WD[wd(d)], s: Object.assign({}, base, { align: 'center' }) }, { v: ci ? ci.mot : '', s: Object.assign({}, base, { i: 1, wrap: 1 }) }];
     for (const t of ts) { const a = map[t.id][d];
-      if (!a) { for (let i = 0; i < span(t); i++) cells.push({ v: '', s: Object.assign({ border: B }, ci ? { fill: '#E9ECF0' } : {}) }); continue; }
+      if (!a) { const z = VZ[t.id][d]; if (z) { const c0 = cells.length; for (let i = 0; i < span(t); i++) cells.push({ v: i ? '' : z.txt, s: { border: B, fill: CPV_COR[z.k][0], color: CPV_COR[z.k][1], b: 1, sz: 9, valign: 'center', wrap: 1 } }); vzM.push([c0, c0 + span(t) - 1]); } else for (let i = 0; i < span(t); i++) cells.push({ v: '', s: Object.assign({ border: B }, ci ? { fill: '#E9ECF0' } : {}) }); continue; }
       const u = R[t.id].units[a.ui] || {}; const fill = a.fin ? '#FEF0C7' : a.rep ? '#F4EBFF' : a.ead ? '#EFE9FF' : '#E6F6EC'; const s0 = { border: B, fill, valign: 'center', sz: 9 };
-      const sala = a.fin ? 'Financeiro' : a.rep ? 'Reposição' : a.ead ? 'EAD' : (typeof salaLivre === 'function' && salaLivre(a) ? salaLivreTxt(a) : a.sala || '');
-      const ucTxt = (u.num ? 'UC ' + u.num + ' · ' : '') + (u.nome || '') + (a.fin || a.rep ? '' : ' · aula ' + a.k + '/' + a.n);
-      cells.push({ v: sala, s: Object.assign({}, s0, { align: 'center', b: a.ead ? 1 : 0, color: a.ead ? '#5925DC' : '#101828' }) }, { v: a.num == null ? '' : a.num, s: Object.assign({}, s0, { align: 'center' }) }, { v: ucTxt, s: Object.assign({}, s0, { wrap: 1, thick: ucColor(a.ui) }) });
+      const sala = a.fin || a.rep ? '' : a.ead ? 'EAD' : (typeof salaLivre === 'function' && salaLivre(a) ? salaLivreTxt(a) : a.sala || '');
+      const nt = cpNotas(a, false, true); const ucTxt = (u.num ? 'UC ' + u.num + ' · ' : '') + (u.nome || '') + (a.fin || a.rep ? '' : ' · aula ' + a.k + '/' + a.n) + (nt.length ? '\n▸ ' + nt.join(' · ') : '');
+      cells.push({ v: sala, s: Object.assign({}, s0, { align: 'center', wrap: 1, b: a.ead ? 1 : 0, color: a.ead ? '#5925DC' : '#101828' }) }, { v: a.num == null ? (a.fin ? 'Financeiro' : a.rep ? 'Reposição' : '') : a.num, s: Object.assign({}, s0, { align: 'center', wrap: 1, b: a.num == null ? 1 : 0 }) }, { v: ucTxt, s: Object.assign({}, s0, { wrap: 1, thick: ucColor(a.ui) }) });
       for (let i = 0; i < nd[t.id]; i++) { const n = (a.docs || [])[i] || ''; const k = n ? docClass(a, n) : ''; const dc = k === 'conf' ? { fill: '#F9D2CD', color: '#9D1C12', b: 1 } : k === 'fer' ? { fill: '#FBD3EA', color: '#8F0F55', b: 1 } : {};
         cells.push({ v: n, s: Object.assign({}, s0, dc) }); }
     }
-    add(cells, 28);
+    const rn = add(cells, ts.some(t => map[t.id][d] && cpNotas(map[t.id][d], false, true).length) ? 44 : 28); for (const [x, y] of vzM) merges.push(`${col(x)}${rn}:${col(y)}${rn}`);
   }
-  const cols = [11, 5, 22]; for (const t of ts) { cols.push(12, 6, 34); for (let i = 0; i < nd[t.id]; i++) cols.push(18); }
+  const cols = [11, 5, 22]; for (const t of ts) { cols.push(14, 10, 36); for (let i = 0; i < nd[t.id]; i++) cols.push(18); }
   const nome = 'Cronograma ' + (V.cAno ? V.mes.slice(0, 4) : V.mes) + (V.cPer ? ' ' + V.cPer : '') + '.xlsx';
   saveFile(nome, XLX.build({ name: 'Cronograma', cols, rows, merges, freeze: startRow + 4 }));
 }
@@ -7684,6 +7684,28 @@ function alXls() {
 }
 Object.assign(ACT, { alXls: () => alXls(), alLimpaF: () => { V.alA = V.alT = V.alPer = V.alDe = V.alAte = ''; render(); } });
 { const s = MANUAL.find(x => x.id === 'alertas') || MANUAL.find(x => /alerta/i.test(x.t)); if (s) s.h += `<div class="mbox tip"><b>Filtrar e imprimir alertas</b> Escolha o tipo (ex.: <i>Sem docente</i>) e, na linha de filtros, a <b>área</b>, a turma, o período e as datas. Clique em <b>⬇ Baixar planilha para impressão</b>: sai um Excel colorido só com os alertas filtrados, com data, tipo, área, turma, oferta, período, detalhe e uma coluna para anotar a providência.</div>`; }
+
+// ===== Formato planilha: ocorrências da turma no dia (aula cancelada, dia EAD sem aula, recesso da turma...) e notas da aula =====
+function cpVazios(t) {
+  const m = {}; const ci = d => (calInfo(d) || {}).mot || '';
+  for (const r of (R[t.id] && R[t.id].rows) || []) {
+    if (r.type === 'skip') m[r.ds] = { k: 'canc', txt: '✖ Aula cancelada' + (r.o && r.o.moved ? ' — movida para ' + br(r.o.moved) : '') };
+    else if (r.type === 'off') { if (r.kind === 'split') m[r.ds] = { k: 'split', txt: (isEadDay(r.ds, (t.ov || {})[r.ds] || {}) ? 'EAD sem aula — ' : 'Sem aula — ') + (r.mot || '') }; else if (r.mot && r.mot !== ci(r.ds)) m[r.ds] = { k: 'off', txt: 'Sem aula — ' + r.mot }; }
+  }
+  return m;
+}
+function cpNotas(a, semInfo, semSala) {
+  const o = a.o || {}, n = [];
+  if (a.extra) n.push('aula extra');
+  if (a.conv) n.push('EAD em dia presencial');
+  if (a.ead && a.sinc) n.push('EAD síncrona');
+  if (!semInfo && infoTxt(o)) n.push(infoTxt(o));
+  if (!semSala && typeof salaLivre === 'function' && salaLivre(a)) n.push(salaLivreTxt(a));
+  if (a.parts && a.parts.length > 1) n.push('dividida: ' + a.parts.map(p => { const u = R[a._t] ? R[a._t].units[p.ui] : null; return (u && u.num ? 'UC ' + u.num : 'UC') + ' ' + knN(p.h) + 'h'; }).join(' + '));
+  if (a.hAj && !(a.parts && a.parts.length > 1)) n.push(knN(a.h) + 'h neste dia');
+  return n;
+}
+const CPV_COR = { canc: ['#FEE4E2', '#B42318'], split: ['#F4F3FF', '#5925DC'], off: ['#F2F4F7', '#475467'] };
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
