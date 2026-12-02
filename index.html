@@ -1693,7 +1693,7 @@ function viewCronogramaPlanilha() {
   const ts = Object.values(S.turmas).filter(t => areaOk(t.area) && (!V.cPer || t.per === V.cPer) && R[t.id].aulas.some(a => a.ds >= d0 && a.ds <= d1))
     .sort((a, b) => (PER_ORD[a.per] - PER_ORD[b.per]) || (a.ini || '').localeCompare(b.ini || ''));
   let h = `<div class="bar filters">${areaMulti()}<select data-in="cPer">${opt(PERS, V.cPer || '', 'Todos os períodos')}</select>${V.cAno ? `<input type="number" data-in="cAnoN" value="${V.mes.slice(0, 4)}" style="width:90px">` : mesNav()}
-   <label class="chip ${V.cAno ? 'on' : ''}" data-set="cAno" data-v="${V.cAno ? '' : '1'}">Ano inteiro</label></div>
+   ${cpFSel()}<label class="chip ${V.cAno ? 'on' : ''}" data-set="cAno" data-v="${V.cAno ? '' : '1'}">Ano inteiro</label></div>
   <div class="legend"><span><i class="sw" style="background:#e6f6ec"></i>dia de aula</span><span><i class="sw" style="background:#efe9ff"></i>EAD</span><span><i class="sw" style="background:#e9ecf0"></i>sem aula (feriado, emenda, recesso)</span><span><i class="sw" style="background:#FEE4E2"></i>aula cancelada</span><span><i class="sw" style="background:#F4F3FF"></i>dia da turma sem aula (ex.: EAD sem carga)</span><span><i class="sw" style="background:#FEF0C7"></i>financeiro</span><span><i class="sw" style="background:#F4EBFF"></i>reposição</span>${canWrite() ? '<span><i class="sw" style="background:#f9d2cd"></i>docente em 2 turmas</span><span><i class="sw" style="background:#fbd3ea"></i>férias/afastamento</span><span><i class="sw" style="background:#cdeed9"></i>fora da escala</span>' : ''}</div>`;
   if (!ts.length) return h + '<div class="card empty">Nenhuma turma das áreas escolhidas com aula no período.</div>';
   const nd = {}; const map = {};
@@ -1713,7 +1713,9 @@ function viewCronogramaPlanilha() {
   }
   let body = '';
   let lastM = '';
+  let nDias = 0;
   for (const d of days) {
+    if (!cpDiaOk(d, ts, map, VZ)) continue; nDias++;
     const ci = calInfo(d); const off = ci ? ' off' : '';
     if (V.cAno && d.slice(0, 7) !== lastM) { lastM = d.slice(0, 7); body += `<tr class="mrow"><td class="stk" colspan="3">${MESESL[+lastM.slice(5) - 1]}</td><td colspan="${ts.reduce((s, t) => s + span(t), 0)}"></td></tr>`; }
     body += `<tr><td class="stk nowrap${off}"><b>${brs(d)}</b> <span class="small muted">${WD[wd(d)]}</span></td><td class="${off}">${WD[wd(d)]}</td><td class="occ small${off}">${ci ? esc(ci.mot) : ''}</td>`;
@@ -1726,7 +1728,8 @@ function viewCronogramaPlanilha() {
     }
     body += '</tr>';
   }
-  return h + `<div class="tw sheetw"><table class="sheet"><thead>${r1}${r2}${r3}${r4}${r5}</thead><tbody>${body}</tbody></table></div>`;
+  if (V.cpF && !nDias) return h + '<div class="card empty">Nenhum dia com esse filtro no período. <button class="sm" data-set="cpF" data-v="">Mostrar todos os dias</button></div>';
+  return h + (V.cpF ? `<p class="small muted" style="margin:4px 0">Mostrando <b>${nDias}</b> dia(s): ${esc(CPF.find(x => x[0] === V.cpF)[1].toLowerCase())}. <a href="#" data-set="cpF" data-v="">mostrar todos</a></p>` : '') + `<div class="tw sheetw"><table class="sheet"><thead>${r1}${r2}${r3}${r4}${r5}</thead><tbody>${body}</tbody></table></div>`;
 }
 
 // ---------- Agenda do docente (calendário) ----------
@@ -7472,7 +7475,7 @@ function cronPlanXls() {
   const full = (v, s, h) => { const n = add(Array.from({ length: NC }, (_, i) => ({ v: i ? '' : v, s })), h); merges.push(`A${n}:${col(NC - 1)}${n}`); return n; };
   const areas = (V.areas || []).length ? V.areas.join(', ') : 'todas as áreas';
   full('Cronograma — formato planilha · ' + (V.cAno ? 'Ano ' + V.mes.slice(0, 4) : MESESL[+V.mes.slice(5) - 1] + ' ' + V.mes.slice(0, 4)), { b: 1, sz: 15, color: '#FFFFFF', fill: T0, valign: 'center' }, 30);
-  full(`Filtros: ${areas} · ${V.cPer || 'todos os períodos'} · ${ts.length} turma(s) · gerado em ${br(HOJE)}`, { sz: 10, color: T0, fill: '#D9EEF0', valign: 'center' }, 20);
+  full(`Filtros: ${areas} · ${V.cPer || 'todos os períodos'}${V.cpF ? ' · ' + CPF.find(x => x[0] === V.cpF)[1].toLowerCase() : ''} · ${ts.length} turma(s) · gerado em ${br(HOJE)}`, { sz: 10, color: T0, fill: '#D9EEF0', valign: 'center' }, 20);
   full('Legenda:  verde = aula presencial   ·   lilás = EAD   ·   vermelho claro = aula cancelada   ·   lilás claro = dia EAD/da turma sem aula   ·   amarelo = dia financeiro   ·   roxo claro = reposição   ·   cinza = sem aula (feriado, emenda, recesso)   ·   vermelho = docente em 2 turmas   ·   rosa = férias/afastamento', { sz: 9, color: '#475467', fill: '#F8FAFC', valign: 'center' }, 18);
   const hs = (fill, color, extra) => Object.assign({ b: 1, color: color || '#101828', fill, border: B, align: 'center', valign: 'center', wrap: 1 }, extra || {});
   // cabeçalho em 5 linhas (como na tela)
@@ -7491,6 +7494,7 @@ function cronPlanXls() {
   // corpo
   let lastM = '';
   for (const d of days) {
+    if (!cpDiaOk(d, ts, map, VZ)) continue;
     if (V.cAno && d.slice(0, 7) !== lastM) { lastM = d.slice(0, 7); full(MESESL[+lastM.slice(5) - 1] + ' ' + lastM.slice(0, 4), { b: 1, color: '#FFFFFF', fill: '#475467', valign: 'center' }, 20); }
     const ci = calInfo(d); const offS = ci ? { fill: '#E9ECF0', color: '#667085' } : {};
     const base = Object.assign({ border: B, valign: 'center', sz: 9 }, offS);
@@ -7709,6 +7713,24 @@ function cpNotas(a, semInfo, semSala) {
 }
 const CPV_COR = { canc: ['#FEE4E2', '#B42318'], split: ['#F4F3FF', '#5925DC'], off: ['#F2F4F7', '#475467'] };
 Object.assign(ACT, { errVolta: el => { const v = el.dataset.v || 'inicio'; if (v === 'turma' && V.lastOkT && S.turmas[V.lastOkT]) { V.view = 'turma'; V.tid = V.lastOkT; render(); } else go(v); }, errInicio: () => go('inicio') });
+// filtro de dias do formato planilha
+const CPF = [['', 'Todos os dias'], ['aula', 'Só dias com aula'], ['sem', 'Só dias sem aula (feriado, recesso, cancelada, EAD sem aula…)'], ['nlet', 'Só feriados / dias não letivos'], ['canc', 'Só aulas canceladas'], ['eadsem', 'Só dias EAD / da turma sem aula'], ['ead', 'Só aulas EAD'], ['finrep', 'Só financeiro e reposição'], ['obs', 'Só aulas com atividade ou observação'], ['sdoc', 'Só aulas sem docente'], ['conf', 'Só docente em 2 turmas ou em férias']];
+function cpDiaOk(d, ts, map, VZ) {
+  const f = V.cpF; if (!f) return true;
+  const ci = calInfo(d); const A = ts.map(t => map[t.id][d]).filter(Boolean); const Z = ts.map(t => VZ[t.id][d]).filter(Boolean);
+  if (f === 'aula') return A.length > 0;
+  if (f === 'sem') return wd(d) !== 7 && (!!ci || Z.length > 0);
+  if (f === 'nlet') return !!ci;
+  if (f === 'canc') return Z.some(z => z.k === 'canc');
+  if (f === 'eadsem') return Z.some(z => z.k === 'split' || z.k === 'off');
+  if (f === 'ead') return A.some(a => a.ead);
+  if (f === 'finrep') return A.some(a => a.fin || a.rep);
+  if (f === 'obs') return A.some(a => infoTxt(a.o) || cpNotas(a, true).length);
+  if (f === 'sdoc') return A.some(a => !a.fin && !(a.docs || []).filter(Boolean).length);
+  if (f === 'conf') return A.some(a => (a.docs || []).some(n => n && ['conf', 'fer'].includes(docClass(a, n))));
+  return true;
+}
+const cpFSel = () => `<select data-in="cpF" title="Mostrar só alguns dias" style="${V.cpF ? 'border-color:var(--pri);font-weight:600' : ''}">${CPF.map(([v, l]) => `<option value="${v}" ${(V.cpF || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
