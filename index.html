@@ -7293,13 +7293,14 @@ function estProgHtml() {
     return '<option value="">— escolha o campo —</option>' + (out.length && da.length ? `<optgroup label="Campos da ${esc(un)}">${da.map(o).join('')}</optgroup><optgroup label="Outras UCs / outros períodos">${out.map(o).join('')}</optgroup>` : L.map(o).join('')); };
   h += `<div class="card"><div class="tw"><table class="estab"><tr><th>Data</th><th>Curso · período</th><th>UC</th><th class="num">Alunos</th><th>Campos de estágio do dia — cada campo com seus alunos, grupos e docentes</th><th class="num">Grupos</th><th class="num">Docentes necessários</th><th>Situação</th><th></th></tr>`;
   let mes = '';
-  for (const x of F) {
+  const LIM = V.esLim || 60; const Fv = F.slice(0, LIM);
+  for (const x of Fv) {
     const { t, row, u, k } = x; const m = row.ds.slice(0, 7);
     if (m !== mes) { mes = m; h += `<tr class="mrow"><td colspan="9"><b>${MESES_N ? MESES_N[+m.slice(5) - 1] : m}/${m.slice(0, 4)}</b></td></tr>`; }
     const dis = ed ? '' : 'disabled'; const key = `data-tid="${t.id}" data-ds="${row.ds}"`;
     const camp = (k.itens.length ? k.itens : [{ k: 0, x: { cid: '' }, c: null, g: 0, al: k.tot.n, docs: [] }]).map(i => {
       const nS = Math.max(i.g, (i.docs || []).length);
-      const dsel = i.c ? (nS ? Array.from({ length: nS }, (_, j) => `<select class="esdoc" data-esd="${j}" data-k="${i.k}" ${key} ${dis} title="Docente do grupo ${j + 1} neste campo">${docOptions((i.docs || [])[j] || '', row.ds, row.a, row.b, t.id)}</select>`).join('') : '<span class="small muted">informe os alunos deste campo</span>') : '';
+      const dsel = i.c ? (nS ? Array.from({ length: nS }, (_, j) => `<select class="esdoc" data-esd="${j}" data-k="${i.k}" data-lz="${row.a}|${row.b}" ${key} ${dis} title="Docente do grupo ${j + 1} neste campo">${esLzOpt((i.docs || [])[j] || '')}</select>`).join('') : '<span class="small muted">informe os alunos deste campo</span>') : '';
       const falta = i.c ? Math.max(0, i.g - (i.docs || []).filter(Boolean).length) : 0;
       return `<div class="escbox${i.c && falta ? ' esfalta' : ''}"><div class="esci"><select data-esf="cid" data-k="${i.k}" ${key} ${dis}>${opts(i.x.cid, u, t)}</select>${k.itens.length > 1 ? `<input type="number" min="0" title="Alunos neste campo" style="width:60px;text-align:right" data-esf="al" data-k="${i.k}" ${key} value="${i.x.al ?? ''}" placeholder="${i.al}" ${dis}> <span class="small muted">alunos</span>` : ''}${ed && k.itens.length ? ` <button class="sm" title="Tirar este campo" data-act="esCampoTira" data-k="${i.k}" ${key}>×</button>` : ''}${i.c ? `<span class="small"> <b>${i.g}</b> grupo(s)${falta ? ` · <span style="color:var(--red)">falta(m) ${falta} docente(s)</span>` : ''}</span>` : ''}</div>${dsel ? `<div class="esdocs"><span class="small muted">Docentes:</span> ${dsel}</div>` : ''}</div>`; }).join('');
     const split = ed && k.itens.length ? `<a href="#" class="small" data-act="esCampoMais" ${key}>+ outro campo / setor neste dia</a>${k.itens.length > 1 && k.dist !== k.tot.n ? ` <span class="small" style="color:var(--amb)">alunos distribuídos: ${k.dist} de ${k.tot.n}</span>` : ''}` : '';
@@ -7312,12 +7313,18 @@ function estProgHtml() {
      <td>${st}${k.itens.length > 1 ? `<div class="small muted" style="margin-top:3px">${k.itens.length} campos</div>` : ''}</td>
      <td class="nowrap">${ed && k.itens.length ? `<button class="sm" data-act="esRepete" ${key} title="Copia o campo, os alunos e os docentes desta data para as próximas datas de estágio desta UC">↓ repetir nas próximas</button>` : ''}</td></tr>`;
   }
-  return h + `</table></div><p class="small muted" style="margin:8px 0 0">Grupos = alunos ÷ alunos por grupo do setor (arredondado para cima). Cada grupo precisa de 1 docente. Na lista de docentes aparece se o docente está livre, ocupado em outra aula, de férias ou fora da escala. Ao escolher, o docente entra na aula daquele dia no cronograma da turma.</p></div>`;
+  return h + `</table></div>${F.length > LIM ? `<div class="bar" style="justify-content:center;margin:10px 0"><span class="small muted">Mostrando ${LIM} de ${F.length} datas</span><button data-act="esMais">Mostrar mais ${Math.min(60, F.length - LIM)}</button><button data-act="esTodas">Mostrar todas</button></div>` : ''}<p class="small muted" style="margin:8px 0 0">Grupos = alunos ÷ alunos por grupo do setor (arredondado para cima). Cada grupo precisa de 1 docente. Na lista de docentes aparece se o docente está livre, ocupado em outra aula, de férias ou fora da escala. Ao escolher, o docente entra na aula daquele dia no cronograma da turma.</p></div>`;
 }
 const MESES_N = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+// lista de docentes carregada só ao abrir (a tela fica leve com muitas datas)
+const esLzOpt = sel => sel ? `<option value="${esc(sel)}" selected>${esc(sel)}</option><option value="">—</option>` : '<option value="">—</option>';
+function esLzFill(s) { if (!s || !s.dataset.lz || s.dataset.lzOk) return; const [a, b] = s.dataset.lz.split('|').map(Number); const v = s.value; s.innerHTML = docOptions(v, s.dataset.ds, a, b, s.dataset.tid); s.value = v; s.dataset.lzOk = '1'; }
+['pointerdown', 'focusin', 'keydown'].forEach(ev => document.addEventListener(ev, e => { const s = e.target && e.target.closest && e.target.closest('select[data-lz]'); if (s) esLzFill(s); }, true));
 function estSet(t, ds, fn) { t.estag = t.estag || {}; const o = t.estag[ds] = t.estag[ds] || {}; fn(o); if (!(o.c || []).length) delete o.c; if (!o.c && (o.al === undefined || o.al === '')) delete t.estag[ds]; saveT(t); }
 function estDocsSet(t, ds, list) { const L = [...new Set(list.filter(Boolean))].slice(0, MAXDOC); setOv(t, ds, { doc: L.length ? L : undefined }); saveT(t); }
 Object.assign(ACT, {
+  esMais: () => { V.esLim = (V.esLim || 60) + 60; render(); },
+  esTodas: () => { V.esLim = 100000; render(); },
   esPer: el => { V.esDe = el.dataset.de; V.esAte = el.dataset.ate; render(); },
   esIncluir: () => {
     const T = Object.values(S.turmas).filter(t => R[t.id] && (t.ucs || []).length).sort((a, b) => a.nome.localeCompare(b.nome));
