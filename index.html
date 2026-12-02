@@ -7197,7 +7197,11 @@ const CAMPOS = () => (S.cfg.campos = S.cfg.campos || []);
 const campoOf = id => CAMPOS().find(c => c.id === id);
 const campoUCs = c => ((c && c.uc) || '').match(/\d+/g) || [];
 const campoUcTxt = c => { const L = campoUCs(c); return L.length ? (L.length > 1 ? 'UCs ' : 'UC ') + L.join(', ') : ''; };
-const campoNome = c => c ? (c.inst || '?') + (c.setor ? ' — ' + c.setor : '') + (campoUcTxt(c) ? ' · ' + campoUcTxt(c) : '') : '';
+const campoNome = c => c ? (c.inst || '?') + (c.setor ? ' — ' + c.setor : '') + (campoUcTxt(c) ? ' · ' + campoUcTxt(c) : '') + (campoPers(c).length ? ' · ' + campoPers(c).join('/') : '') : '';
+const CP_PERS = ['Manhã', 'Tarde', 'Noite'];
+const campoPers = c => (c && Array.isArray(c.pers) ? c.pers : []).filter(x => CP_PERS.includes(x));
+const turmaTurno = t => CP_PERS.includes(t && t.per) ? t.per : (h => h == null ? '' : h < 720 ? 'Manhã' : h < 1080 ? 'Tarde' : 'Noite')(tm(t && t.hi));
+const campoDoPer = (c, t) => { const L = campoPers(c); return !L.length || !t || L.includes(turmaTurno(t)); };
 const campoDaUC = (c, u) => { const L = campoUCs(c); return !L.length || (u && u.num != null && L.includes(String(+u.num))); };
 function estAlunos(t, ds) {
   const o = (t.estag || {})[ds] || {}; if (o.al !== undefined && o.al !== '') return { n: +o.al || 0, man: true };
@@ -7240,15 +7244,15 @@ function estCamposHtml() {
   const ed = canWrite(); const L = CAMPOS();
   const insts = [...new Set(L.map(c => c.inst).filter(Boolean))].sort();
   let h = `<div class="card"><div class="bar" style="margin:0 0 8px"><h3 class="grow" style="margin:0">Campos de estágio</h3>${ed ? '<button class="pri" data-act="esCampoAdd">+ Campo de estágio</button>' : ''}</div>
-   <p class="small muted" style="margin:0 0 8px">Cada linha é um setor de uma instituição <b>para uma ou mais UCs</b>. O número de alunos por grupo vale para aquele setor naquela UC — o mesmo setor pode ter uma linha para cada UC com números diferentes (ex.: Santa Casa — UTI — UC 15 — 3 alunos; Santa Casa — UTI — UC 18 — 5 alunos). Deixe a UC vazia quando o número vale para todas. Na programação, os campos da UC da aula aparecem primeiro na lista.</p>
+   <p class="small muted" style="margin:0 0 8px">Cada linha é um setor de uma instituição <b>para uma ou mais UCs</b>. O número de alunos por grupo vale para aquele setor naquela UC — o mesmo setor pode ter uma linha para cada UC com números diferentes (ex.: Santa Casa — UTI — UC 15 — 3 alunos; Santa Casa — UTI — UC 18 — 5 alunos). Deixe a UC vazia quando o número vale para todas. Marque o(s) <b>período(s)</b> em que o setor recebe alunos (nenhum marcado = todos). Na programação, os campos da UC da aula aparecem primeiro na lista.</p>
    <datalist id="es-insts">${insts.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
   if (!L.length) return h + `<div class="empty">Nenhum campo cadastrado. Clique em <b>+ Campo de estágio</b> (ex.: Santa Casa — Maternidade — 5 alunos por grupo).</div></div>`;
-  h += `<div class="tw"><table><tr><th>Instituição</th><th>Setor</th><th title="UC(s) que usam este setor com este número de alunos. Vazio = vale para todas as UCs">UC(s)</th><th class="num">Alunos por grupo</th><th>Observação</th><th class="num">Datas usando</th><th></th></tr>`;
+  h += `<div class="tw"><table><tr><th>Instituição</th><th>Setor</th><th title="UC(s) que usam este setor com este número de alunos. Vazio = vale para todas as UCs">UC(s)</th><th title="Períodos em que o setor recebe alunos. Nenhum marcado = todos">Período(s)</th><th class="num">Alunos por grupo</th><th>Observação</th><th class="num">Datas usando</th><th></th></tr>`;
   const uso = {}; for (const t of Object.values(S.turmas)) for (const o of Object.values(t.estag || {})) for (const x of o.c || []) uso[x.cid] = (uso[x.cid] || 0) + 1;
   for (const c of L) {
     const dis = ed ? '' : 'disabled';
-    h += `<tr><td><input list="es-insts" data-esc="inst" data-id="${c.id}" value="${esc(c.inst || '')}" placeholder="ex.: Santa Casa" ${dis}></td><td><input data-esc="setor" data-id="${c.id}" value="${esc(c.setor || '')}" placeholder="ex.: Maternidade" ${dis}></td><td><input data-esc="uc" data-id="${c.id}" value="${esc(c.uc || '')}" placeholder="todas" title="Número da UC (ex.: 15 ou 15, 16). Vazio = todas as UCs" style="width:110px" ${dis}></td>
-     <td class="num"><input type="number" min="1" style="width:80px;text-align:right" data-esc="pg" data-id="${c.id}" value="${esc(c.pg || '')}" ${dis}></td><td><input data-esc="obs" data-id="${c.id}" value="${esc(c.obs || '')}" placeholder="opcional" ${dis}></td>
+    h += `<tr><td><input list="es-insts" data-esc="inst" data-id="${c.id}" value="${esc(c.inst || '')}" placeholder="ex.: Santa Casa" ${dis}></td><td><input data-esc="setor" data-id="${c.id}" value="${esc(c.setor || '')}" placeholder="ex.: Maternidade" ${dis}></td><td><input data-esc="uc" data-id="${c.id}" value="${esc(c.uc || '')}" placeholder="todas" title="Número da UC (ex.: 15 ou 15, 16). Vazio = todas as UCs" style="width:110px" ${dis}></td><td class="nowrap">${CP_PERS.map(x => `<label class="chk" style="display:inline-flex;margin-right:8px"><input type="checkbox" data-escp="${x}" data-id="${c.id}" ${campoPers(c).includes(x) ? 'checked' : ''} ${dis}><span>${x}</span></label>`).join('')}</td>
+     <td class="num"><input type="number" min="1" style="width:80px;text-align:right" data-esc="pg" data-id="${c.id}" value="${esc(c.pg || '')}" ${dis}></td><td><input data-esc="obs" data-id="${c.id}" value="${esc(c.obs || '')}" placeholder="opcional" style="width:150px" ${dis}></td>
      <td class="num">${uso[c.id] || 0}</td><td class="nowrap">${ed ? `<button class="sm" data-act="esCampoDup" data-id="${c.id}" title="Copiar este setor para outra UC">⧉ outra UC</button> <button class="sm dng" data-act="esCampoDel" data-id="${c.id}">×</button>` : ''}</td></tr>`;
   }
   return h + '</table></div></div>';
@@ -7276,16 +7280,16 @@ function estProgHtml() {
    <div class="card" style="padding:10px 14px;margin:0"><b style="font-size:20px;color:${nSem ? 'var(--amb)' : 'inherit'}">${nSem}</b><div class="small muted">sem campo definido</div></div>
    <div class="card" style="padding:10px 14px;margin:0"><b style="font-size:20px;color:${nFalta.length ? 'var(--red)' : 'inherit'}">${nFalta.length}</b><div class="small muted">datas faltando docente (${docFalta} docente(s))</div></div></div>`;
   if (!F.length) return h + `<div class="card empty">${C.length ? 'Nenhuma data neste filtro.' : 'Nenhuma data de estágio encontrada. As datas vêm das UCs de estágio (com “estágio” no nome ou marcadas como estágio na tabela de UCs) e dos dias com “Estágio” na informação do dia. Use + Incluir UC de estágio para incluir outras UCs.'}</div>`;
-  const opts = (sel, u) => { const L = CAMPOS().slice().sort((a, b) => campoNome(a).localeCompare(campoNome(b))); const o = c => `<option value="${c.id}" ${sel === c.id ? 'selected' : ''}>${esc(campoNome(c))} · ${c.pg || '?'}/grupo</option>`;
-    const da = L.filter(c => campoDaUC(c, u)), out = L.filter(c => !campoDaUC(c, u)); const un = u && u.num != null ? 'UC ' + u.num : 'esta UC';
-    return '<option value="">— escolha o campo —</option>' + (out.length && da.length ? `<optgroup label="Campos da ${esc(un)}">${da.map(o).join('')}</optgroup><optgroup label="Outras UCs">${out.map(o).join('')}</optgroup>` : L.map(o).join('')); };
+  const opts = (sel, u, t) => { const L = CAMPOS().slice().sort((a, b) => campoNome(a).localeCompare(campoNome(b))); const o = c => `<option value="${c.id}" ${sel === c.id ? 'selected' : ''}>${esc(campoNome(c))} · ${c.pg || '?'}/grupo</option>`;
+    const ok = c => campoDaUC(c, u) && campoDoPer(c, t); const da = L.filter(ok), out = L.filter(c => !ok(c)); const un = (u && u.num != null ? 'UC ' + u.num : 'esta UC') + (t ? ' · ' + turmaTurno(t) : '');
+    return '<option value="">— escolha o campo —</option>' + (out.length && da.length ? `<optgroup label="Campos da ${esc(un)}">${da.map(o).join('')}</optgroup><optgroup label="Outras UCs / outros períodos">${out.map(o).join('')}</optgroup>` : L.map(o).join('')); };
   h += `<div class="card"><div class="tw"><table class="estab"><tr><th>Data</th><th>Curso · período</th><th>UC</th><th class="num">Alunos</th><th>Campo de estágio (instituição — setor)</th><th class="num">Grupos</th><th class="num">Docentes necessários</th><th>Docentes alocados (vão para o cronograma)</th><th></th></tr>`;
   let mes = '';
   for (const x of F) {
     const { t, row, u, k } = x; const m = row.ds.slice(0, 7);
     if (m !== mes) { mes = m; h += `<tr class="mrow"><td colspan="9"><b>${MESES_N ? MESES_N[+m.slice(5) - 1] : m}/${m.slice(0, 4)}</b></td></tr>`; }
     const dis = ed ? '' : 'disabled'; const key = `data-tid="${t.id}" data-ds="${row.ds}"`;
-    const camp = k.itens.length ? k.itens.map(i => `<div class="esci"><select data-esf="cid" data-k="${i.k}" ${key} ${dis}>${opts(i.x.cid, u)}</select>${k.itens.length > 1 ? `<input type="number" min="0" title="Alunos neste campo" style="width:60px;text-align:right" data-esf="al" data-k="${i.k}" ${key} value="${i.x.al ?? ''}" placeholder="${i.al}" ${dis}> <span class="small muted">alunos</span>` : ''}${ed ? ` <button class="sm" title="Tirar este campo" data-act="esCampoTira" data-k="${i.k}" ${key}>×</button>` : ''}${i.c ? `<span class="small muted"> ${i.g} grupo(s)</span>` : ''}</div>`).join('') : `<select data-esf="cid" data-k="0" ${key} ${dis}>${opts('', u)}</select>`;
+    const camp = k.itens.length ? k.itens.map(i => `<div class="esci"><select data-esf="cid" data-k="${i.k}" ${key} ${dis}>${opts(i.x.cid, u, t)}</select>${k.itens.length > 1 ? `<input type="number" min="0" title="Alunos neste campo" style="width:60px;text-align:right" data-esf="al" data-k="${i.k}" ${key} value="${i.x.al ?? ''}" placeholder="${i.al}" ${dis}> <span class="small muted">alunos</span>` : ''}${ed ? ` <button class="sm" title="Tirar este campo" data-act="esCampoTira" data-k="${i.k}" ${key}>×</button>` : ''}${i.c ? `<span class="small muted"> ${i.g} grupo(s)</span>` : ''}</div>`).join('') : `<select data-esf="cid" data-k="0" ${key} ${dis}>${opts('', u, t)}</select>`;
     const split = ed && k.itens.length ? `<a href="#" class="small" data-act="esCampoMais" ${key}>+ dividir em outro campo</a>${k.itens.length > 1 && k.dist !== k.tot.n ? ` <span class="small" style="color:var(--amb)">distribuídos ${k.dist} de ${k.tot.n}</span>` : ''}` : '';
     const nSlots = Math.max(k.need, k.docs.length);
     const docSel = nSlots ? Array.from({ length: nSlots }, (_, j) => `<select class="esdoc" data-esd="${j}" ${key} ${dis}>${docOptions(k.docs[j] || '', row.ds, row.a, row.b, t.id)}</select>`).join('') : '<span class="small muted">defina o campo</span>';
@@ -7385,6 +7389,7 @@ Object.assign(ACT, {
 });
 document.addEventListener('change', e => {
   const el = e.target; if (!el.dataset || V.view !== 'estagios' || !canWrite()) return;
+  if (el.dataset.escp) { const c = campoOf(el.dataset.id); if (!c) return; const s = new Set(campoPers(c)); if (el.checked) s.add(el.dataset.escp); else s.delete(el.dataset.escp); c.pers = CP_PERS.filter(x => s.has(x)); saveCfg(); refresh(); return; }
   if (el.dataset.esc) { const c = campoOf(el.dataset.id); if (!c) return; c[el.dataset.esc] = el.dataset.esc === 'pg' ? (el.value === '' ? '' : Math.max(1, +el.value || 1)) : el.value.trim(); saveCfg(); refresh(); return; }
   if (el.dataset.esp) { V.esHoje = el.checked; return render(); }
   if (el.dataset.esdt) { V[el.dataset.esdt] = el.value; return render(); }
