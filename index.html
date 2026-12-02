@@ -310,6 +310,10 @@ tr.apal td{background:#fff4ed}
 .estab td{vertical-align:top}.estab tr.mrow td{background:#f1f5f9}.estab tr.esfalta td{background:#fff5f4}.estab select.esdoc{display:block;margin:0 0 3px;max-width:260px;font-size:12px}.estab .esci{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:3px}.estab .esci select{max-width:280px;font-size:12px}
 
 .eqs{border:1px solid var(--line,#e5e7eb);border-left:4px solid #1a8c8c;border-radius:8px;padding:8px 10px;margin:0 0 8px;background:#fbfdfd}
+.escbox{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:0 0 6px;background:#fff}
+.escbox.esfalta{border-color:#FDA29B;background:#FFFBFA}
+.esdocs{margin-top:5px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}.esdocs select{max-width:220px}
+.estab td:nth-child(5){min-width:440px}
 </style></head>
 <body><header class="top"><button id="menuBtn" aria-label="Menu">☰</button><div class="brand"><div class="logo">📅</div><div>Cronograma de Cursos<small>Coordenação · turmas, docentes e salas</small></div></div><div id="sync"></div><div id="role"></div></header>
 <div class="shell"><aside id="side"></aside><main id="main"></main></div><div id="modal" class="hidden"></div><div id="toast"></div>
@@ -7214,7 +7218,11 @@ function estCalc(t, row) {
   const itens = C.map((x, k) => { const c = campoOf(x.cid); const al = x.al !== undefined && x.al !== '' ? +x.al || 0 : (C.length === 1 ? tot.n : 0); const pg = c ? +c.pg || 0 : 0; return { x, k, c, al, pg, g: c && pg > 0 && al > 0 ? Math.ceil(al / pg) : 0 }; });
   const need = itens.reduce((s, i) => s + i.g, 0); const dist = itens.reduce((s, i) => s + i.al, 0);
   const docs = (row.docs || []).filter(Boolean);
-  return { tot, itens, need, dist, docs, falta: Math.max(0, need - docs.length) };
+  // docentes de cada campo (x.d); datas antigas sem x.d: distribui os docentes da aula pelos grupos, na ordem
+  let off = 0; for (const i of itens) { if (Array.isArray(i.x.d)) i.docs = i.x.d.slice(0, Math.max(i.g, i.x.d.length)); else { i.docs = docs.slice(off, off + i.g); off += i.g; } }
+  if (itens.length && !itens.some(i => Array.isArray(i.x.d)) && off < docs.length) itens[itens.length - 1].docs = itens[itens.length - 1].docs.concat(docs.slice(off));
+  const falta = itens.reduce((s, i) => s + Math.max(0, i.g - i.docs.filter(Boolean).length), 0);
+  return { tot, itens, need, dist, docs, falta };
 }
 const estProgUC = u => !!u && !u.solo && (estUC(u) || !!u.estProg);
 const esAreaF = () => V.esA === undefined ? '' : V.esA;
@@ -7283,23 +7291,25 @@ function estProgHtml() {
   const opts = (sel, u, t) => { const L = CAMPOS().slice().sort((a, b) => campoNome(a).localeCompare(campoNome(b))); const o = c => `<option value="${c.id}" ${sel === c.id ? 'selected' : ''}>${esc(campoNome(c))} · ${c.pg || '?'}/grupo</option>`;
     const ok = c => campoDaUC(c, u) && campoDoPer(c, t); const da = L.filter(ok), out = L.filter(c => !ok(c)); const un = (u && u.num != null ? 'UC ' + u.num : 'esta UC') + (t ? ' · ' + turmaTurno(t) : '');
     return '<option value="">— escolha o campo —</option>' + (out.length && da.length ? `<optgroup label="Campos da ${esc(un)}">${da.map(o).join('')}</optgroup><optgroup label="Outras UCs / outros períodos">${out.map(o).join('')}</optgroup>` : L.map(o).join('')); };
-  h += `<div class="card"><div class="tw"><table class="estab"><tr><th>Data</th><th>Curso · período</th><th>UC</th><th class="num">Alunos</th><th>Campo de estágio (instituição — setor)</th><th class="num">Grupos</th><th class="num">Docentes necessários</th><th>Docentes alocados (vão para o cronograma)</th><th></th></tr>`;
+  h += `<div class="card"><div class="tw"><table class="estab"><tr><th>Data</th><th>Curso · período</th><th>UC</th><th class="num">Alunos</th><th>Campos de estágio do dia — cada campo com seus alunos, grupos e docentes</th><th class="num">Grupos</th><th class="num">Docentes necessários</th><th>Situação</th><th></th></tr>`;
   let mes = '';
   for (const x of F) {
     const { t, row, u, k } = x; const m = row.ds.slice(0, 7);
     if (m !== mes) { mes = m; h += `<tr class="mrow"><td colspan="9"><b>${MESES_N ? MESES_N[+m.slice(5) - 1] : m}/${m.slice(0, 4)}</b></td></tr>`; }
     const dis = ed ? '' : 'disabled'; const key = `data-tid="${t.id}" data-ds="${row.ds}"`;
-    const camp = k.itens.length ? k.itens.map(i => `<div class="esci"><select data-esf="cid" data-k="${i.k}" ${key} ${dis}>${opts(i.x.cid, u, t)}</select>${k.itens.length > 1 ? `<input type="number" min="0" title="Alunos neste campo" style="width:60px;text-align:right" data-esf="al" data-k="${i.k}" ${key} value="${i.x.al ?? ''}" placeholder="${i.al}" ${dis}> <span class="small muted">alunos</span>` : ''}${ed ? ` <button class="sm" title="Tirar este campo" data-act="esCampoTira" data-k="${i.k}" ${key}>×</button>` : ''}${i.c ? `<span class="small muted"> ${i.g} grupo(s)</span>` : ''}</div>`).join('') : `<select data-esf="cid" data-k="0" ${key} ${dis}>${opts('', u, t)}</select>`;
-    const split = ed && k.itens.length ? `<a href="#" class="small" data-act="esCampoMais" ${key}>+ dividir em outro campo</a>${k.itens.length > 1 && k.dist !== k.tot.n ? ` <span class="small" style="color:var(--amb)">distribuídos ${k.dist} de ${k.tot.n}</span>` : ''}` : '';
-    const nSlots = Math.max(k.need, k.docs.length);
-    const docSel = nSlots ? Array.from({ length: nSlots }, (_, j) => `<select class="esdoc" data-esd="${j}" ${key} ${dis}>${docOptions(k.docs[j] || '', row.ds, row.a, row.b, t.id)}</select>`).join('') : '<span class="small muted">defina o campo</span>';
+    const camp = (k.itens.length ? k.itens : [{ k: 0, x: { cid: '' }, c: null, g: 0, al: k.tot.n, docs: [] }]).map(i => {
+      const nS = Math.max(i.g, (i.docs || []).length);
+      const dsel = i.c ? (nS ? Array.from({ length: nS }, (_, j) => `<select class="esdoc" data-esd="${j}" data-k="${i.k}" ${key} ${dis} title="Docente do grupo ${j + 1} neste campo">${docOptions((i.docs || [])[j] || '', row.ds, row.a, row.b, t.id)}</select>`).join('') : '<span class="small muted">informe os alunos deste campo</span>') : '';
+      const falta = i.c ? Math.max(0, i.g - (i.docs || []).filter(Boolean).length) : 0;
+      return `<div class="escbox${i.c && falta ? ' esfalta' : ''}"><div class="esci"><select data-esf="cid" data-k="${i.k}" ${key} ${dis}>${opts(i.x.cid, u, t)}</select>${k.itens.length > 1 ? `<input type="number" min="0" title="Alunos neste campo" style="width:60px;text-align:right" data-esf="al" data-k="${i.k}" ${key} value="${i.x.al ?? ''}" placeholder="${i.al}" ${dis}> <span class="small muted">alunos</span>` : ''}${ed && k.itens.length ? ` <button class="sm" title="Tirar este campo" data-act="esCampoTira" data-k="${i.k}" ${key}>×</button>` : ''}${i.c ? `<span class="small"> <b>${i.g}</b> grupo(s)${falta ? ` · <span style="color:var(--red)">falta(m) ${falta} docente(s)</span>` : ''}</span>` : ''}</div>${dsel ? `<div class="esdocs"><span class="small muted">Docentes:</span> ${dsel}</div>` : ''}</div>`; }).join('');
+    const split = ed && k.itens.length ? `<a href="#" class="small" data-act="esCampoMais" ${key}>+ outro campo / setor neste dia</a>${k.itens.length > 1 && k.dist !== k.tot.n ? ` <span class="small" style="color:var(--amb)">alunos distribuídos: ${k.dist} de ${k.tot.n}</span>` : ''}` : '';
     const st = !k.itens.length ? '<span class="pill warn">sem campo</span>' : k.falta ? `<span class="pill bad">faltam ${k.falta}</span>` : '<span class="pill ok">ok</span>';
     h += `<tr class="${!k.itens.length ? '' : k.falta ? 'esfalta' : 'esok'}"><td class="nowrap"><b>${br(row.ds).slice(0, 5)}</b> <span class="small muted">${WD[wd(row.ds)]}</span><div class="small muted">${hm(row.a)}–${hm(row.b)}</div></td>
      <td><a class="link" data-open="${t.id}" data-ds="${row.ds}">${esc(t.nome)}</a><div class="small muted">${esc(t.per || '')}</div></td>
      <td class="small">${u.num ? 'UC ' + u.num + ' · ' : ''}${esc(u.nome)}</td>
      <td class="num"><input type="number" min="0" title="Alunos da turma (vem das matrículas; altere se precisar)" style="width:64px;text-align:right;${k.tot.man ? 'font-weight:700' : ''}" data-esf="tot" ${key} value="${k.tot.man ? k.tot.n : ''}" placeholder="${k.tot.n}" ${dis}></td>
      <td>${camp}${split}</td><td class="num"><b>${k.need || '—'}</b></td><td class="num"><b>${k.need || '—'}</b></td>
-     <td>${docSel}<div style="margin-top:3px">${st}</div></td>
+     <td>${st}${k.itens.length > 1 ? `<div class="small muted" style="margin-top:3px">${k.itens.length} campos</div>` : ''}</td>
      <td class="nowrap">${ed && k.itens.length ? `<button class="sm" data-act="esRepete" ${key} title="Copia o campo, os alunos e os docentes desta data para as próximas datas de estágio desta UC">↓ repetir nas próximas</button>` : ''}</td></tr>`;
   }
   return h + `</table></div><p class="small muted" style="margin:8px 0 0">Grupos = alunos ÷ alunos por grupo do setor (arredondado para cima). Cada grupo precisa de 1 docente. Na lista de docentes aparece se o docente está livre, ocupado em outra aula, de férias ou fora da escala. Ao escolher, o docente entra na aula daquele dia no cronograma da turma.</p></div>`;
@@ -7370,7 +7380,7 @@ Object.assign(ACT, {
     for (const { t, row, u, k } of K) {
       const m = row.ds.slice(0, 7); if (m !== mAnt) { mAnt = m; z = 0; n = add(fill(MESES_N[+m.slice(5) - 1] + ' ' + m.slice(0, 4), { b: 1, color: '#344054', fill: '#E4EBEF', valign: 'center' }), 20); merges.push(`A${n}:${last}${n}`); }
       const cor = corT[t.id]; const bg = z++ % 2 ? '#F6F9FA' : '#FFFFFF'; const base = { wrap: 1, border: true, fill: bg, valign: 'top' }; const cen = Object.assign({}, base, { align: 'center' });
-      const camp = k.itens.length ? k.itens.map(i => i.c ? `${campoNome(i.c)} — ${i.al} aluno(s) · ${i.pg}/grupo · ${i.g} grupo(s)` : '(campo não escolhido)').join('\n') : 'sem campo definido';
+      const camp = k.itens.length ? k.itens.map(i => i.c ? `${campoNome(i.c)} — ${i.al} aluno(s) · ${i.pg}/grupo · ${i.g} grupo(s)${(i.docs || []).filter(Boolean).length ? ' · docentes: ' + i.docs.filter(Boolean).join(', ') : ''}` : '(campo não escolhido)').join('\n') : 'sem campo definido';
       const stv = !k.itens.length ? 'SEM CAMPO' : k.falta ? 'FALTAM ' + k.falta : 'OK';
       const stc = !k.itens.length ? { color: '#B54708', fill: '#FEF0C7' } : k.falta ? { color: '#B42318', fill: '#FEE4E2' } : { color: '#067647', fill: '#DCFAE6' };
       const lin = Math.max(1, camp.split('\n').reduce((q, l) => q + Math.ceil(l.length / 66), 0), k.docs.reduce((q, d) => q + Math.ceil(d.length / 28), 0), Math.ceil(t.nome.length / 34), Math.ceil(((u.num ? 'UC ' + u.num + ' · ' : '') + u.nome).length / 30));
@@ -7396,7 +7406,10 @@ document.addEventListener('change', e => {
   const t = el.dataset.tid && S.turmas[el.dataset.tid]; if (!t) return; const ds = el.dataset.ds;
   if (el.dataset.esf === 'tot') { estSet(t, ds, o => { if (el.value === '') delete o.al; else o.al = Math.max(0, +el.value || 0); }); return refresh(); }
   if (el.dataset.esf === 'cid' || el.dataset.esf === 'al') { const k = +el.dataset.k; estSet(t, ds, o => { o.c = o.c || []; o.c[k] = o.c[k] || { cid: '', al: '' }; if (el.dataset.esf === 'cid') o.c[k].cid = el.value; else o.c[k].al = el.value === '' ? '' : Math.max(0, +el.value || 0); o.c = o.c.filter((x, j) => x.cid || j !== k || el.dataset.esf === 'al'); }); return refresh(); }
-  if (el.dataset.esd !== undefined) { const sels = [...document.querySelectorAll(`select[data-esd][data-tid="${t.id}"][data-ds="${ds}"]`)].map(s => s.value); estDocsSet(t, ds, sels); toast('Docentes do estágio atualizados no cronograma'); return refresh(); }
+  if (el.dataset.esd !== undefined) { const sels = [...document.querySelectorAll(`select[data-esd][data-tid="${t.id}"][data-ds="${ds}"]`)];
+    const temCampo = sels.some(s => s.dataset.k !== undefined) && ((t.estag || {})[ds] || {}).c;
+    if (temCampo) estSet(t, ds, o => { (o.c || []).forEach((x, k) => { x.d = sels.filter(s => +s.dataset.k === k).map(s => s.value); }); });
+    estDocsSet(t, ds, sels.map(s => s.value)); toast('Docentes do estágio atualizados no cronograma'); return refresh(); }
 });
 { const i = NAV_ADM.findIndex(x => x[0] === 'aprov') + 1; NAV_ADM.splice(i > 0 ? i : NAV_ADM.length, 0, ['estagios', 'Estágios (programação)', '✚']); ADM_VIEWS.add('estagios'); }
 // alerta: estágio nos próximos 15 dias sem campo ou com docentes faltando
