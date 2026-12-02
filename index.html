@@ -1690,9 +1690,9 @@ function rangeDays() {
 function docClass(row, n) { const P = { conf: 4, fer: 3, esc: 2, cad: 1 }; let b = ''; for (const a of row.al) if (a.msg.startsWith(n) && P[a.tp] && (!b || P[a.tp] > P[b])) b = a.tp; return b; }
 function viewCronogramaPlanilha() {
   const days = rangeDays(); const d0 = days[0], d1 = days[days.length - 1];
-  const ts = Object.values(S.turmas).filter(t => areaOk(t.area) && (!V.cPer || t.per === V.cPer) && R[t.id].aulas.some(a => a.ds >= d0 && a.ds <= d1))
+  const ts = Object.values(S.turmas).filter(t => areaOk(t.area) && cpTOk(t) && (!V.cPer || t.per === V.cPer) && R[t.id].aulas.some(a => a.ds >= d0 && a.ds <= d1))
     .sort((a, b) => (PER_ORD[a.per] - PER_ORD[b.per]) || (a.ini || '').localeCompare(b.ini || ''));
-  let h = `<div class="bar filters">${areaMulti()}<select data-in="cPer">${opt(PERS, V.cPer || '', 'Todos os períodos')}</select>${V.cAno ? `<input type="number" data-in="cAnoN" value="${V.mes.slice(0, 4)}" style="width:90px">` : mesNav()}
+  let h = `<div class="bar filters">${areaMulti()}${cursoMulti()}<select data-in="cPer">${opt(PERS, V.cPer || '', 'Todos os períodos')}</select>${V.cAno ? `<input type="number" data-in="cAnoN" value="${V.mes.slice(0, 4)}" style="width:90px">` : mesNav()}
    ${cpFSel()}<label class="chip ${V.cAno ? 'on' : ''}" data-set="cAno" data-v="${V.cAno ? '' : '1'}">Ano inteiro</label></div>
   <div class="legend"><span><i class="sw" style="background:#e6f6ec"></i>dia de aula</span><span><i class="sw" style="background:#efe9ff"></i>EAD</span><span><i class="sw" style="background:#e9ecf0"></i>sem aula (feriado, emenda, recesso)</span><span><i class="sw" style="background:#FEE4E2"></i>aula cancelada</span><span><i class="sw" style="background:#F4F3FF"></i>dia da turma sem aula (ex.: EAD sem carga)</span><span><i class="sw" style="background:#FEF0C7"></i>financeiro</span><span><i class="sw" style="background:#F4EBFF"></i>reposição</span>${canWrite() ? '<span><i class="sw" style="background:#f9d2cd"></i>docente em 2 turmas</span><span><i class="sw" style="background:#fbd3ea"></i>férias/afastamento</span><span><i class="sw" style="background:#cdeed9"></i>fora da escala</span>' : ''}</div>`;
   if (!ts.length) return h + '<div class="card empty">Nenhuma turma das áreas escolhidas com aula no período.</div>';
@@ -4033,7 +4033,7 @@ function areaMulti() {
    ${usadas.map(a => `<label class="chk"><input type="checkbox" data-am="${esc(a)}" ${L.includes(a) ? 'checked' : ''}><span><i class="sw" style="background:${areaColor(a)}"></i> ${esc(a)}</span></label>`).join('')}
    <div class="bar" style="margin:8px 0 0"><button class="sm pri" data-act="amOk">Pronto</button></div></div></details>`;
 }
-document.addEventListener('click', e => { const sm = e.target.closest('.amulti>summary'); if (sm) { e.preventDefault(); e.stopPropagation(); V.amOpen = !V.amOpen; refresh(); return; } if (V.amOpen && !e.target.closest('.amulti')) { V.amOpen = false; refresh(); } }, true);
+document.addEventListener('click', e => { const sm = e.target.closest('.amulti:not(.cmulti)>summary'); if (sm) { e.preventDefault(); e.stopPropagation(); V.amOpen = !V.amOpen; refresh(); return; } if (V.amOpen && !e.target.closest('.amulti')) { V.amOpen = false; refresh(); } }, true);
 document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.am != null) { const s = new Set(V.areas || []); if (el.checked) s.add(el.dataset.am); else s.delete(el.dataset.am); V.areas = [...s]; V.amOpen = true; refresh(); } });
 Object.assign(ACT, {
   amAll: () => { V.areas = []; V.amOpen = true; refresh(); },
@@ -7462,7 +7462,7 @@ const semDocPill = t => { const L = semDocAulas(t); return L.length ? `<span cla
 // ===== Cronograma → Formato planilha: baixar Excel colorido respeitando os filtros da tela =====
 function cronPlanXls() {
   const days = rangeDays(); const d0 = days[0], d1 = days[days.length - 1];
-  const ts = Object.values(S.turmas).filter(t => R[t.id] && areaOk(t.area) && (!V.cPer || t.per === V.cPer) && R[t.id].aulas.some(a => a.ds >= d0 && a.ds <= d1))
+  const ts = Object.values(S.turmas).filter(t => R[t.id] && areaOk(t.area) && cpTOk(t) && (!V.cPer || t.per === V.cPer) && R[t.id].aulas.some(a => a.ds >= d0 && a.ds <= d1))
     .sort((a, b) => (PER_ORD[a.per] - PER_ORD[b.per]) || (a.ini || '').localeCompare(b.ini || ''));
   if (!ts.length) return toast('Nenhuma turma com aula no período escolhido');
   const nd = {}, map = {};
@@ -7475,7 +7475,7 @@ function cronPlanXls() {
   const full = (v, s, h) => { const n = add(Array.from({ length: NC }, (_, i) => ({ v: i ? '' : v, s })), h); merges.push(`A${n}:${col(NC - 1)}${n}`); return n; };
   const areas = (V.areas || []).length ? V.areas.join(', ') : 'todas as áreas';
   full('Cronograma — formato planilha · ' + (V.cAno ? 'Ano ' + V.mes.slice(0, 4) : MESESL[+V.mes.slice(5) - 1] + ' ' + V.mes.slice(0, 4)), { b: 1, sz: 15, color: '#FFFFFF', fill: T0, valign: 'center' }, 30);
-  full(`Filtros: ${areas} · ${V.cPer || 'todos os períodos'}${V.cpF ? ' · ' + CPF.find(x => x[0] === V.cpF)[1].toLowerCase() : ''} · ${ts.length} turma(s) · gerado em ${br(HOJE)}`, { sz: 10, color: T0, fill: '#D9EEF0', valign: 'center' }, 20);
+  full(`Filtros: ${areas} · ${V.cPer || 'todos os períodos'}${(V.cpT || []).length ? ' · ' + V.cpT.map(id => S.turmas[id] && S.turmas[id].nome).filter(Boolean).join(', ') : ''}${V.cpF ? ' · ' + CPF.find(x => x[0] === V.cpF)[1].toLowerCase() : ''} · ${ts.length} turma(s) · gerado em ${br(HOJE)}`, { sz: 10, color: T0, fill: '#D9EEF0', valign: 'center' }, 20);
   full('Legenda:  verde = aula presencial   ·   lilás = EAD   ·   vermelho claro = aula cancelada   ·   lilás claro = dia EAD/da turma sem aula   ·   amarelo = dia financeiro   ·   roxo claro = reposição   ·   cinza = sem aula (feriado, emenda, recesso)   ·   vermelho = docente em 2 turmas   ·   rosa = férias/afastamento', { sz: 9, color: '#475467', fill: '#F8FAFC', valign: 'center' }, 18);
   const hs = (fill, color, extra) => Object.assign({ b: 1, color: color || '#101828', fill, border: B, align: 'center', valign: 'center', wrap: 1 }, extra || {});
   // cabeçalho em 5 linhas (como na tela)
@@ -7730,7 +7730,24 @@ function cpDiaOk(d, ts, map, VZ) {
   if (f === 'conf') return A.some(a => (a.docs || []).some(n => n && ['conf', 'fer'].includes(docClass(a, n))));
   return true;
 }
-const cpFSel = () => `<select data-in="cpF" title="Mostrar só alguns dias" style="${V.cpF ? 'border-color:var(--pri);font-weight:600' : ''}">${CPF.map(([v, l]) => `<option value="${v}" ${(V.cpF || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+const cpFSel = () => `<select data-in="cpF" title="Mostrar só alguns dias" style="max-width:240px;${V.cpF ? 'border-color:var(--pri);font-weight:600' : ''}">${CPF.map(([v, l]) => `<option value="${v}" ${(V.cpF || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+// filtro de cursos (turmas) da área no formato planilha
+function cpTurmasArea() { return Object.values(S.turmas).filter(t => areaOk(t.area) && (!V.cPer || t.per === V.cPer)).sort((a, b) => (a.area || '').localeCompare(b.area || '') || (a.nome || '').localeCompare(b.nome || '')); }
+const cpTOk = t => !(V.cpT || []).length || V.cpT.includes(t.id);
+function cursoMulti() {
+  const ts = cpTurmasArea(); V.cpT = (V.cpT || []).filter(id => S.turmas[id]);
+  const L = V.cpT; const rot = !L.length ? 'Todos os cursos' : L.length === 1 ? (S.turmas[L[0]].nome || '1 curso') : L.length + ' cursos';
+  let grp = '', itens = '';
+  for (const t of ts) { if (t.area !== grp) { grp = t.area; itens += `<div class="small muted" style="margin:8px 0 2px;font-weight:600"><i class="sw" style="background:${areaColor(t.area)}"></i> ${esc(t.area || 'Sem área')}</div>`; }
+    itens += `<label class="chk"><input type="checkbox" data-cpt="${t.id}" ${L.includes(t.id) ? 'checked' : ''}><span>${esc(t.nome)}${t.sigla ? ` <span class="muted">· ${esc(t.sigla)}</span>` : ''}${t.cod ? ` <span class="muted">· ${esc(t.cod)}</span>` : ''} <span class="small muted">(${esc(t.per || '')})</span></span></label>`; }
+  return `<details class="amulti cmulti" ${V.tmOpen ? 'open' : ''}><summary style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap${L.length ? ';border-color:var(--pri);font-weight:600' : ''}">${esc(rot)} ▾</summary><div class="ampop" style="max-height:60vh;overflow:auto;min-width:340px">
+   <div class="bar" style="margin:0 0 6px"><button class="sm" data-act="cptAll">Todos</button><span class="small muted">Cursos das áreas escolhidas · marque um ou vários</span></div>
+   ${itens || '<p class="small muted">Nenhum curso nas áreas escolhidas.</p>'}
+   <div class="bar" style="margin:8px 0 0"><button class="sm pri" data-act="cptOk">Pronto</button></div></div></details>`;
+}
+document.addEventListener('click', e => { const sm = e.target.closest('.cmulti>summary'); if (sm) { e.preventDefault(); e.stopImmediatePropagation(); V.tmOpen = !V.tmOpen; V.amOpen = false; render(); return; } if (V.tmOpen && !e.target.closest('.cmulti')) { V.tmOpen = false; render(); } }, true);
+document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.cpt != null) { const s = new Set(V.cpT || []); if (el.checked) s.add(el.dataset.cpt); else s.delete(el.dataset.cpt); V.cpT = [...s]; V.tmOpen = true; render(); } });
+Object.assign(ACT, { cptAll: () => { V.cpT = []; V.tmOpen = true; render(); }, cptOk: () => { V.tmOpen = false; render(); } });
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
