@@ -955,7 +955,7 @@ function render() {
   if (!V.mes) V.mes = (new Date().getFullYear() === +S.cfg.ano ? new Date().toISOString().slice(0, 7) : S.cfg.ano + '-02');
   if (!V.area) { const ts = Object.values(S.turmas); V.area = S.cfg.areas.find(a => ts.some(t => t.area === a)) || S.cfg.areas[0] || ''; }
   V.ano = V.ano || S.cfg.ano;
-  const f = { estagios: viewEstagios, tutorial: viewTutorial, aprov: viewAprov, pctd: viewPctd, edu: viewEdu, livros: viewLivros, cursos: viewCursos, comites: viewComites, espacos: viewEspacos, eventos: viewEventos, acessos: viewAcessos, manual: viewManual, ajuda: viewManualC, rateio: viewRateio, meta: viewMeta, alunos: viewAlunos, conferencia: viewConferencia, cc: viewCC, inicio: viewInicio, cronograma: viewCronograma, agenda: viewAgenda, letivo: viewLetivo, mapa: viewMapa, turmas: viewTurmas, turma: canWrite() ? viewTurma : viewTurmaRO, area: viewCronograma, docentes: viewDocentes, calendario: viewCal, salas: viewSalas, horas: viewHoras, alertas: viewAlertas, dados: viewDados }[V.view] || viewInicio;
+  const f = { apz: viewApz, estagios: viewEstagios, tutorial: viewTutorial, aprov: viewAprov, pctd: viewPctd, edu: viewEdu, livros: viewLivros, cursos: viewCursos, comites: viewComites, espacos: viewEspacos, eventos: viewEventos, acessos: viewAcessos, manual: viewManual, ajuda: viewManualC, rateio: viewRateio, meta: viewMeta, alunos: viewAlunos, conferencia: viewConferencia, cc: viewCC, inicio: viewInicio, cronograma: viewCronograma, agenda: viewAgenda, letivo: viewLetivo, mapa: viewMapa, turmas: viewTurmas, turma: canWrite() ? viewTurma : viewTurmaRO, area: viewCronograma, docentes: viewDocentes, calendario: viewCal, salas: viewSalas, horas: viewHoras, alertas: viewAlertas, dados: viewDados }[V.view] || viewInicio;
   const keepSc = V._scV === V.view + '|' + (V.tid || '') ? [window.scrollY, [...m.querySelectorAll('.tw')].map(e => e.scrollTop)] : null; V._scV = V.view + '|' + (V.tid || '');
   try { m.innerHTML = f(); if (keepSc && !V.hl) { const tw = m.querySelectorAll('.tw'); keepSc[1].forEach((y, i) => { if (tw[i] && y) tw[i].scrollTop = y; }); } V.lastOk = V.view; V.lastOkT = V.tid; } catch (e) { console.error(e); const vt = V.lastOk && V.lastOk !== V.view ? V.lastOk : 'inicio';
     m.innerHTML = `<div class="card empty"><p><b>Não foi possível mostrar esta tela.</b></p><p class="small muted">Seus dados não foram afetados. Volte para onde estava e, se o erro continuar, envie esta mensagem para o suporte: <code>${esc(String(e && e.message || e).slice(0, 160))}</code></p>
@@ -2230,7 +2230,7 @@ document.addEventListener('change', e => {
 
 // ---------- Versão pública (sem login) ----------
 function pubData() {
-  const cfg = clone(S.cfg); cfg.cc = []; delete cfg.raj; delete cfg.metaCH;
+  const cfg = clone(S.cfg); cfg.cc = []; delete cfg.raj; delete cfg.metaCH; delete cfg.apz;
   return { eventos: clone(S.eventos || []), esp: clone(ESP()), mats: clone(MATS()), cfg, docentes: S.docentes.map(d => ({ id: d.id, nome: d.nome, funcao: d.funcao, esc: d.esc, escDe: d.escDe, escH: d.escH, fer: d.fer, comp: (d.comp || []).map(c => ({ ini: c.ini, fim: c.fim, hi: c.hi, hf: c.hf })) })), turmas: Object.fromEntries(Object.entries(S.turmas).map(([k, t]) => { const c = Object.assign(clone(t), { cc: '' }); delete c.conf; delete c.enc; delete c.alv; for (const o of Object.values(c.ov || {})) { delete o.matSt; delete o.obs; } return [k, c]; })) };
 }
 function pubStatus() {
@@ -6660,7 +6660,7 @@ const XLX = (() => {
       F('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'),
       F('xl/worksheets/sheet1.xml', ws), F('xl/styles.xml', st)]);
   }
-  return { build, col };
+  return { build, col, zipFiles: zip };
 })();
 // clareia uma cor (#rrggbb) misturando com branco
 const clarear = (c, f) => { const h = String(c).replace('#', ''); const v = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); return '#' + v.map(x => Math.round(x + (255 - x) * f).toString(16).padStart(2, '0')).join(''); };
@@ -7780,6 +7780,317 @@ function cursoMulti() {
 document.addEventListener('click', e => { const sm = e.target.closest('.cmulti>summary'); if (sm) { e.preventDefault(); e.stopImmediatePropagation(); V.tmOpen = !V.tmOpen; V.amOpen = false; render(); return; } if (V.tmOpen && !e.target.closest('.cmulti')) { V.tmOpen = false; render(); } }, true);
 document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.cpt != null) { const s = new Set(V.cpT || []); if (el.checked) s.add(el.dataset.cpt); else s.delete(el.dataset.cpt); V.cpT = [...s]; V.tmOpen = true; render(); } });
 Object.assign(ACT, { cptAll: () => { V.cpT = []; V.tmOpen = true; render(); }, cptOk: () => { V.tmOpen = false; render(); } });
+
+// ===== Calendário do aprendiz (por turma e empresa): Senac x empresa, escala 5x2, atualização com congelamento, Excel no modelo padrão =====
+const AZ_LOGO = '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';
+const AZ_WD = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'], AZ_MS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+const AZ_COR = { FE: '#9BC2E6', EM: '#92D050', RE: '#A86ED4', RP: '#FFC000', FS: '#7F7F7F', FT: '#FF66FF', MFP: '#F54629' };
+const AZ_CODN = { FE: 'Feriados nacionais, estaduais e municipais', EM: 'Emenda de feriados', RE: 'Recessos', RP: 'Reunião Pedagógica', FS: 'Férias Senac (EMED)', FT: 'Férias trabalhistas (Aprendizagem Técnica)', MFP: 'Matrícula fora do prazo' };
+const APZ = () => (S.cfg.apz = S.cfg.apz || []);
+const azPd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); }, azIso = d => d.toISOString().slice(0, 10), azAdd = (d, n) => new Date(d.getTime() + n * 864e5);
+const azWd = d => AZ_WD[(d.getUTCDay() + 6) % 7], azHm = h => { const m = Math.round(h * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); }, azN = v => typeof v === 'number';
+const azHoje = () => new Date().toISOString().slice(0, 10), azProxSeg = () => { const d = azPd(azHoje()); return azIso(azAdd(d, 7 - ((d.getUTCDay() + 6) % 7))); };
+function azV(s) { s = String(s ?? '').trim(); if (!s) return ''; if (s === '-') return '-'; const m = s.match(/^(\d{1,2})(?:([:,.])(\d{1,2}))?$/); if (m) return +m[1] + (m[2] === ':' ? (+(m[3] || 0)) / 60 : m[3] ? +('0.' + m[3]) : 0); return s.toUpperCase(); }
+const azTurma = c => S.turmas[c.tid];
+const azTNome = c => { const t = azTurma(c); return t ? (t.nome || 'Turma') + (t.cod ? ' · ' + t.cod : '') + (t.per ? ' · ' + t.per : '') : (c.tnome || 'Sem turma'); };
+function azNovo(o) {
+  const t = o && o.tid ? S.turmas[o.tid] : null; const r = t && R[t.id] && R[t.id].aulas.length ? R[t.id].aulas : null;
+  const ini = r ? r[0].ds : azHoje(), fim = r ? r[r.length - 1].ds : azIso(azAdd(azPd(azHoje()), 540));
+  return Object.assign({ id: uid('az'), tid: '', empresa: '', curso: t ? t.nome || '' : '', unidade: S.cfg.unidade || '', ini, fim, horasEmp: 5, desc1: 'DOM', desc2: 'SÁB', horasSenac: 4, chTeor: 0, aula1: 'QUI', aula2: '', aulaDe: ini, aulaAte: fim,
+    ints: [], fer: [], esp: [], senac: 'regras', imp: {}, frozen: {}, vig: '', descAnt: 'DOM', hist: [{ em: azHoje(), txt: 'Calendário criado' }], origem: 'criado', obs: 'Ao longo do curso serão realizadas 40 horas no formato EaD e os aprendizes serão comunicados com antecedência.', upd: new Date().toISOString() }, o || {});
+}
+function azCalc(c) {
+  const ini = azPd(c.ini), fim = azPd(c.fim), vig = c.vig || ''; const days = []; if (!(ini <= fim)) return days;
+  const ferS = {}, ferE = {}; for (const [d, k, v] of c.fer || []) { if (!d || !k) continue; if (v !== 'Empresa' && !(d in ferS)) ferS[d] = k; if (v !== 'Senac' && !(d in ferE)) ferE[d] = k; }
+  const esp = {}; for (const [d, s, e] of c.esp || []) if (d) esp[d] = { s: azV(s), e: azV(e) };
+  for (let d = ini; d <= fim; d = azAdd(d, 1)) {
+    const k = azIso(d), w = azWd(d), old = !!vig && k < vig, mon = azIso(azAdd(d, -((d.getUTCDay() + 6) % 7)));
+    if (old) { const f = (c.frozen || {})[k] || ['', '', w === c.descAnt, w === c.descAnt]; days.push({ k, d, w, old, J: f[0] ?? '', K: f[1] ?? '', gray: !!f[2], Kgray: !!f[3], mon }); continue; }
+    const inInt = (c.ints || []).some(([a, b]) => a && b && k >= a && k <= b);
+    const I = c.senac === 'importado' ? (((c.imp || {})[k] || [])[0] ?? '') : (w !== 'SÁB' && w !== 'DOM' && inInt) ? +c.horasSenac : (k >= c.aulaDe && k <= c.aulaAte && (w === c.aula1 || w === c.aula2)) ? +c.horasSenac : '';
+    const es = esp[k] || { s: '', e: '' };
+    const J = es.s !== '' ? (es.s === '-' ? '' : es.s) : ferS[k] ? ferS[k] : I;
+    days.push({ k, d, w, old, J, S: ferE[k] || '', es, mon });
+  }
+  const wk = {}; for (const x of days) { if (x.old) continue; const W = wk[x.mon] || (wk[x.mon] = { a: 0, e: 0 }); if (x.w !== 'SÁB' && x.w !== 'DOM') { if (azN(x.J) && x.J > 0) W.a++; if (x.J === '' && x.S === '') W.e++; } }
+  for (const x of days) { if (x.old) continue; const W = wk[x.mon]; x.Q = W.a >= 3 && W.e === 0; x.R = x.Q ? (x.w === 'SÁB' || x.w === 'DOM') : (x.w === c.desc1 || x.w === c.desc2);
+    x.K = x.es.e !== '' ? (x.es.e === '-' ? '' : x.es.e) : x.S ? x.S : x.J !== '' ? '' : x.R ? '' : +c.horasEmp; x.gray = x.J === '' && x.R; x.Kgray = x.K === '' && x.R; }
+  return days;
+}
+function azMeses(c) { const out = []; const s = azPd(c.ini), e = azPd(c.fim); if (!(s <= e)) return out; let y = s.getUTCFullYear(), m = s.getUTCMonth(); while (y < e.getUTCFullYear() || (y === e.getUTCFullYear() && m <= e.getUTCMonth())) { out.push([y, m]); if (++m > 11) { m = 0; y++; } } return out; }
+const azKey = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+// ---------- telas ----------
+function azCell(v, row, gray) { if (v === '' || v == null) return `<div style="background:${gray ? '#D9D9D9' : '#fff'}"></div>`; if (azN(v)) return `<div style="background:${row === 's' ? '#ED7D31' : '#CCFF33'}">${azHm(v)}</div>`; return `<div style="background:${AZ_COR[v] || '#eee'};${v === 'FS' ? 'color:#fff' : ''}">${esc(v)}</div>`; }
+function azCalHtml(c, days) {
+  const map = {}; for (const x of days) map[x.k] = x; let h = '', tS = 0, tE = 0, first = true;
+  h += `<div class="azcal"><div class="az-tt">CALENDÁRIO DE ATIVIDADES TEÓRICAS E PRÁTICAS</div>
+  <table class="az-info"><tr><td>CURSO</td><td>${esc(c.curso)}</td><td>NOME DA EMPRESA</td><td>${esc(c.empresa) || '—'}</td></tr><tr><td>UNIDADE</td><td>${esc(c.unidade)}</td><td>NOME DO APRENDIZ</td><td class="muted">Preenchido pela empresa</td></tr><tr><td>PERÍODO DO CONTRATO</td><td>${br(c.ini)} a ${br(c.fim)}</td><td></td><td></td></tr></table>
+  <div class="az-lg"><span><i style="background:#ED7D31"></i>CH teórica no Senac</span><span><i style="background:#CCFF33"></i>CH prática na empresa</span>${Object.entries(AZ_COR).map(([k, v]) => `<span><i style="background:${v}"></i>${k} ${AZ_CODN[k]}</span>`).join('')}<span><i style="background:#D9D9D9"></i>descanso</span></div>`;
+  for (const [y, m] of azMeses(c)) {
+    if (first || m === 0) h += `<div class="az-yb">${y}</div>`; first = false;
+    const nd = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); let dR = '', wR = '', sR = '', eR = '', ss = 0, se = 0;
+    for (let d = 1; d <= 31; d++) { if (d > nd) { dR += '<div class="x"></div>'; wR += '<div class="x"></div>'; sR += '<div class="x"></div>'; eR += '<div class="x"></div>'; continue; }
+      const k = azKey(y, m, d), x = map[k], w = AZ_WD[(new Date(Date.UTC(y, m, d)).getUTCDay() + 6) % 7];
+      dR += `<div class="d">${d}</div>`; wR += `<div class="w">${w}</div>`;
+      if (!x) { const g = w === c.desc1 || w === c.desc2; sR += azCell('', 's', g); eR += azCell('', 'e', g); continue; }
+      sR += azCell(x.J, 's', x.gray); eR += azCell(x.K, 'e', x.Kgray); if (azN(x.J)) ss += x.J; if (azN(x.K)) se += x.K; }
+    tS += ss; tE += se;
+    h += `<div class="az-mb"><div class="az-ml">${AZ_MS[m]}<br>${y}</div><div class="az-mg">${dR}${wR}${sR}${eR}</div><div class="az-tot"><div></div><div style="background:#D9D9D9;justify-content:center">Total CH</div><div style="background:#ED7D31"><span>${azHm(ss)}</span><b>CHS</b></div><div style="background:#CCFF33"><span>${azHm(se)}</span><b>CHE</b></div></div></div>`;
+  }
+  return h + `<div class="bar" style="justify-content:flex-end;font-weight:700;margin-top:12px"><span style="background:#ED7D31;color:#fff;padding:4px 10px">Total CH SENAC ${azHm(tS)}</span><span style="background:#CCFF33;padding:4px 10px">Total CH EMPRESA ${azHm(tE)}</span><span style="background:#8FAADC;padding:4px 10px">Total do contrato ${azHm(tS + tE)}</span></div></div>`;
+}
+function azConfHtml(c, days) {
+  const W = {}; for (const x of days) { const w = W[x.mon] || (W[x.mon] = { mon: x.mon, a: 0, e: 0, t: 0, ha: 0, he: 0, ad: 0, q: false, old: true }); if (azN(x.J) && x.J > 0) { w.a++; w.ha += x.J; } if (azN(x.K) && x.K > 0) { w.e++; w.he += x.K; } if ((azN(x.J) && x.J > 0) || (azN(x.K) && x.K > 0)) w.t++; if (!x.old) { w.old = false; if (x.Q) w.q = true; if (x.R && azN(x.J) && x.J > 0) w.ad++; } }
+  const L = Object.values(W), tS = days.reduce((s, x) => s + (azN(x.J) ? x.J : 0), 0), tE = days.reduce((s, x) => s + (azN(x.K) ? x.K : 0), 0), al = L.filter(w => !w.old && (w.t > 5 || w.ad));
+  return `<div class="bar" style="gap:10px"><div class="card" style="margin:0;padding:10px 14px"><div class="small muted">Aulas no Senac</div><b style="font-size:20px">${azHm(tS)}</b>${+c.chTeor ? ` <span class="small ${Math.abs(tS - c.chTeor) < .01 ? '' : 'pill red'}">previsto ${c.chTeor}h</span>` : ''}</div>
+   <div class="card" style="margin:0;padding:10px 14px"><div class="small muted">Na empresa</div><b style="font-size:20px">${azHm(tE)}</b></div><div class="card" style="margin:0;padding:10px 14px"><div class="small muted">Semanas toda no Senac</div><b style="font-size:20px">${L.filter(w => w.q).length}</b></div>
+   <div class="card" style="margin:0;padding:10px 14px"><div class="small muted">Semanas com alerta</div><b style="font-size:20px;color:${al.length ? 'var(--red)' : 'var(--grn)'}">${al.length}</b></div></div>
+  <div class="tw" style="margin-top:10px"><table><tr><th>Semana</th><th class="num">Dias de aula</th><th class="num">Dias na empresa</th><th class="num">Dias trabalhados</th><th class="num">Horas Senac</th><th class="num">Horas empresa</th><th>Situação</th><th>Descanso da semana</th></tr>
+  ${L.map(w => { const st = w.old ? '<span class="muted">já feito (congelado)</span>' : w.t > 5 ? '<span class="pill red">⚠ mais de 5 dias</span>' : w.ad ? '<span class="pill red">⚠ aula em dia de descanso</span>' : '<span class="pill grn">OK</span>';
+    return `<tr><td>${br(w.mon)}</td><td class="num">${w.a}</td><td class="num">${w.e}</td><td class="num"><b>${w.t}</b></td><td class="num">${azHm(w.ha)}</td><td class="num">${azHm(w.he)}</td><td>${st}</td><td>${w.old ? '' : w.q ? '<b>SÁB e DOM</b> <span class="small muted">(semana toda no Senac)</span>' : c.desc1 + ' e ' + c.desc2}</td></tr>`; }).join('')}</table></div>`;
+}
+const azWdSel = (k, v, blank) => `<select data-azp="${k}">${blank ? '<option value="">—</option>' : ''}${AZ_WD.map(w => `<option ${v === w ? 'selected' : ''}>${w}</option>`).join('')}</select>`;
+function azTurmaOpts(sel) { return '<option value="">— escolha a turma —</option>' + Object.values(S.turmas).sort((a, b) => (a.nome || '').localeCompare(b.nome || '')).map(t => `<option value="${t.id}" ${sel === t.id ? 'selected' : ''}>${esc(t.nome || 'Turma')}${t.cod ? ' · ' + esc(t.cod) : ''}${t.per ? ' · ' + esc(t.per) : ''}</option>`).join(''); }
+function azParHtml(c) {
+  const imp = c.senac === 'importado';
+  return `<div class="card"><h2 style="margin-top:0">Turma, empresa e contrato</h2><div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 16px">
+   <label class="f">Turma<select data-azp="tid">${azTurmaOpts(c.tid)}</select></label><label class="f">Empresa<input data-azp="empresa" value="${esc(c.empresa)}" placeholder="nome da empresa"></label>
+   <label class="f">Curso (no cabeçalho)<input data-azp="curso" value="${esc(c.curso)}"></label><label class="f">Unidade<input data-azp="unidade" value="${esc(c.unidade)}" placeholder="ex.: Senac Jaú"></label>
+   <label class="f">Início do contrato<input type="date" data-azp="ini" value="${c.ini}"></label><label class="f">Fim do contrato<input type="date" data-azp="fim" value="${c.fim}"></label></div>
+   <label class="f" style="margin-top:10px">Observação (sai no Excel)<input data-azp="obs" value="${esc(c.obs || '')}"></label></div>
+  <div class="card"><h2 style="margin-top:0">Escala na empresa (5x2)</h2><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 16px">
+   <label class="f">Horas por dia na empresa<input type="number" step="0.5" min="0" data-azp="horasEmp" value="${c.horasEmp}"></label><label class="f">1º dia de descanso${azWdSel('desc1', c.desc1)}</label><label class="f">2º dia de descanso${azWdSel('desc2', c.desc2)}</label></div>
+   <div class="small muted" style="margin-top:10px;line-height:1.7"><b>Regras:</b> linha de cima = só Senac; linha de baixo = só empresa · dia de aula → só aula · recesso ou outro código do Senac → aparece só em cima e a empresa fica em branco · semana toda no Senac → descanso SÁB e DOM · dias de descanso em cinza, sem sigla.</div></div>
+  ${imp ? `<div class="card"><h2 style="margin-top:0">Aulas no Senac</h2><p class="small muted" style="margin:0">As aulas vêm do calendário vigente importado. Para mudar um dia, use <b>Datas específicas</b>; recessos e feriados novos, em <b>Feriados e recessos</b>.</p></div>` :
+  `<div class="card"><h2 style="margin-top:0">Aulas no Senac</h2><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 16px">
+   <label class="f">Horas por dia de aula<input type="number" step="0.5" min="0" data-azp="horasSenac" value="${c.horasSenac}"></label><label class="f">Carga teórica prevista (h)<input type="number" min="0" data-azp="chTeor" value="${c.chTeor || ''}"></label>
+   <label class="f">Aula semanal — 1º dia${azWdSel('aula1', c.aula1)}</label><label class="f">Aula semanal — 2º dia${azWdSel('aula2', c.aula2, 1)}</label><label class="f">Aulas semanais de<input type="date" data-azp="aulaDe" value="${c.aulaDe}"></label><label class="f">até<input type="date" data-azp="aulaAte" value="${c.aulaAte}"></label></div>
+   <h3 style="margin:16px 0 4px">Períodos de aulas consecutivas <span class="small muted" style="font-weight:400">(aula todos os dias de SEG a SEX)</span></h3>
+   <div class="tw"><table><tr><th>De</th><th>Até</th><th>Observação</th><th></th></tr>${(c.ints || []).map((x, i) => `<tr><td><input type="date" data-azint="${i}" data-c="0" value="${x[0] || ''}"></td><td><input type="date" data-azint="${i}" data-c="1" value="${x[1] || ''}"></td><td><input data-azint="${i}" data-c="2" value="${esc(x[2] || '')}" placeholder="ex.: início do curso"></td><td><button class="sm" data-act="azIntDel" data-i="${i}">×</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nenhum período.</td></tr>'}</table></div>
+   <button class="sm" data-act="azIntAdd" style="margin-top:6px">+ período</button></div>`}`;
+}
+function azFerHtml(c) {
+  return `<div class="card"><div class="bar" style="margin-top:0"><p class="small muted grow" style="margin:0">Cada código vai só para a linha do seu lugar: <b>Senac</b> (cima), <b>Empresa</b> (baixo) ou <b>Ambos</b>.</p><button class="sm" data-act="azFerCal">⬇ Trazer do Calendário letivo</button><button class="sm pri" data-act="azFerAdd">+ feriado / recesso</button></div>
+  <div class="tw"><table><tr><th>Data</th><th>Código</th><th>Vale para</th><th></th></tr>${(c.fer || []).map((x, i) => `<tr><td><input type="date" data-azfer="${i}" data-c="0" value="${x[0] || ''}"></td><td><select data-azfer="${i}" data-c="1">${Object.keys(AZ_COR).map(k => `<option value="${k}" ${x[1] === k ? 'selected' : ''}>${k} — ${AZ_CODN[k]}</option>`).join('')}</select></td><td><select data-azfer="${i}" data-c="2">${['Senac', 'Empresa', 'Ambos'].map(k => `<option ${x[2] === k ? 'selected' : ''}>${k}</option>`).join('')}</select></td><td><button class="sm" data-act="azFerDel" data-i="${i}">×</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nenhum feriado ou recesso. Use "Trazer do Calendário letivo".</td></tr>'}</table></div></div>`;
+}
+function azEspHtml(c) {
+  return `<div class="card"><div class="bar" style="margin-top:0"><p class="small muted grow" style="margin:0">Ajuste de um dia só. Horas (ex.: 4 ou 4:30), um código (FE, RE…) ou "-" para deixar vazio. Em branco = não muda.</p><button class="sm pri" data-act="azEspAdd">+ ajuste</button></div>
+  <div class="tw"><table><tr><th>Data</th><th>Senac (cima)</th><th>Empresa (baixo)</th><th>Observação</th><th></th></tr>${(c.esp || []).map((x, i) => `<tr><td><input type="date" data-azesp="${i}" data-c="0" value="${x[0] || ''}"></td><td><input data-azesp="${i}" data-c="1" value="${esc(x[1] || '')}"></td><td><input data-azesp="${i}" data-c="2" value="${esc(x[2] || '')}"></td><td><input data-azesp="${i}" data-c="3" value="${esc(x[3] || '')}"></td><td><button class="sm" data-act="azEspDel" data-i="${i}">×</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nenhum ajuste.</td></tr>'}</table></div></div>`;
+}
+function azCardEmp(c) {
+  return `<div class="az-ecard"><b style="font-size:15px">🏢 ${esc(c.empresa) || '<span class="muted">empresa não informada</span>'}</b>
+  <div class="small" style="line-height:1.8;margin-top:4px"><div>🛌 Descanso: <b>${esc(c.desc1)} e ${esc(c.desc2)}</b> <span class="muted">(semana toda no Senac: SÁB e DOM)</span></div><div>⏱ Empresa: <b>${azHm(+c.horasEmp)}/dia</b>${c.senac === 'importado' ? '' : ` · Senac: <b>${azHm(+c.horasSenac)}/dia</b>`}</div><div>📅 Contrato: ${br(c.ini)} a ${br(c.fim)}</div></div>
+  <div style="margin:8px 0">${c.origem === 'importado' ? '<span class="pill" style="background:#f4f3ff;color:#5925dc">importado</span> ' : ''}${c.vig ? `<span class="pill" style="background:var(--ambbg);color:var(--amb)">atualizado a partir de ${br(c.vig)}</span>` : '<span class="pill">criado no sistema</span>'}</div>
+  <div class="bar" style="margin:0"><span class="small muted grow">${new Date(c.upd).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span><button class="sm" data-act="azDel" data-id="${c.id}" title="Excluir">🗑</button><button class="sm" data-act="azCopia" data-id="${c.id}" title="Cria outra empresa na mesma turma com as mesmas aulas, feriados e recessos">⧉ copiar p/ outra empresa</button><button class="sm pri" data-act="azAbre" data-id="${c.id}">Abrir</button></div></div>`;
+}
+function azListaHtml() {
+  const q = (V.azQ || '').toLowerCase(); const L = APZ().filter(c => (!V.azT || c.tid === V.azT) && (!q || (c.empresa || '').toLowerCase().includes(q)));
+  const G = {}; for (const c of L) (G[c.tid || ''] = G[c.tid || ''] || []).push(c);
+  const tids = [...new Set(APZ().map(c => c.tid).filter(Boolean))];
+  return `<div class="bar"><div class="grow"><h1 style="margin:0">Calendário do aprendiz</h1><div class="small muted">Um calendário por turma e empresa · ${APZ().length} calendário(s)</div></div>
+   ${true ? '<button data-act="azImp">⬆ Importar calendário vigente (Excel)</button><button class="pri" data-act="azNovo">+ Novo calendário</button>' : ''}</div>
+  <div class="bar filters"><select data-azf="T" style="max-width:420px"><option value="">Todas as turmas</option>${tids.map(id => S.turmas[id]).filter(Boolean).sort((a, b) => (a.nome || '').localeCompare(b.nome || '')).map(t => `<option value="${t.id}" ${V.azT === t.id ? 'selected' : ''}>${esc(t.nome)}${t.cod ? ' · ' + esc(t.cod) : ''}</option>`).join('')}</select>
+   <input data-azf="Q" placeholder="🔍 buscar empresa" value="${esc(V.azQ || '')}" style="min-width:240px">${V.azT || V.azQ ? '<button class="sm" data-act="azLimpa">Limpar</button>' : ''}</div>
+  ${Object.keys(G).sort((a, b) => azTNome({ tid: a }).localeCompare(azTNome({ tid: b }))).map(tid => `<div class="card" style="padding:0">
+   <div class="bar" style="margin:0;padding:12px 14px;border-bottom:1px solid var(--line);background:#f9fafb;border-radius:10px 10px 0 0"><div class="grow"><b>🎓 ${esc(azTNome({ tid }))}</b> <span class="small muted">· ${G[tid].length} empresa(s)</span></div>${true ? `<button class="sm" data-act="azNovo" data-tid="${tid}">+ empresa nesta turma</button>` : ''}</div>
+   <div class="az-ecards">${G[tid].sort((a, b) => (a.empresa || '').localeCompare(b.empresa || '')).map(azCardEmp).join('')}</div></div>`).join('') || `<div class="card empty">Nenhum calendário ${V.azT || V.azQ ? 'com esse filtro' : 'ainda — clique em "+ Novo calendário" ou importe um calendário vigente'}.</div>`}`;
+}
+function azEditorHtml(c) {
+  const days = azCalc(c), T = [['par', 'Parâmetros'], ['fer', 'Feriados e recessos'], ['esp', 'Datas específicas'], ['cal', 'Calendário'], ['conf', 'Conferência 5x2']], tab = V.azTab || 'cal';
+  const vm1 = c.vig ? br(azIso(azAdd(azPd(c.vig), -1))) : '';
+  return `<div class="bar"><button class="sm" data-act="azVolta">← Calendários do aprendiz</button></div>
+  <div class="bar"><div class="grow"><h1 style="margin:0">🏢 ${esc(c.empresa || 'Nova empresa')}</h1><div class="small muted">🎓 ${esc(azTNome(c))} · contrato ${br(c.ini)} a ${br(c.fim)} · descanso ${esc(c.desc1)} e ${esc(c.desc2)}</div></div>
+   <button data-act="azAtu">🔄 Atualizar calendário</button><button data-act="azPrint">🖨 Imprimir</button><button class="pri" data-act="azXls">⬇ Baixar Excel</button></div>
+  ${c.vig ? `<div class="card" style="background:#f4f3ff;border-color:#d9d6fe;color:#3e1c96">🔒 <b>Calendário vigente atualizado:</b> tudo até <b>${vm1}</b> está congelado (o que já foi feito e enviado). As mudanças valem a partir de <b>${br(c.vig)}</b>.${c.senac === 'importado' ? ' As aulas do Senac vêm do calendário importado.' : ''} <a href="#" data-act="azAtu">mudar data</a>
+   <ul class="small" style="margin:6px 0 0;padding-left:18px">${(c.hist || []).slice(-5).reverse().map(h => `<li>${br(h.em)} — ${esc(h.txt)}</li>`).join('')}</ul></div>` : ''}
+  <div class="tabs">${T.map(([k, l]) => `<button data-aztab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+  ${tab === 'par' ? azParHtml(c) : tab === 'fer' ? azFerHtml(c) : tab === 'esp' ? azEspHtml(c) : tab === 'cal' ? azCalHtml(c, days) : azConfHtml(c, days)}`;
+}
+function azModalHtml() {
+  const c = APZ().find(x => x.id === V.azId);
+  if (V.azM === 'atu' && c) return `<div class="az-modal"><div class="az-box"><h2 style="margin:0 0 6px">🔄 Atualizar calendário vigente</h2>
+   <p class="small muted">Tudo o que vier <b>antes</b> da data fica exatamente como está hoje (congelado). Depois de confirmar, mude o que precisar (descansos, horas, aulas, recessos) — só vale a partir da data.</p>
+   <label class="f">A alteração vale a partir de<input type="date" id="azMVig" value="${c.vig || azProxSeg()}"></label><label class="f" style="margin-top:8px">Motivo (fica no histórico)<input id="azMMot" placeholder="ex.: empresa mudou a escala para 5x2"></label>
+   <div class="bar" style="justify-content:flex-end;margin-top:14px"><button data-act="azFecha">Cancelar</button><button class="pri" data-act="azAtuOk">Congelar e atualizar</button></div></div></div>`;
+  if (V.azM === 'imp') return `<div class="az-modal"><div class="az-box"><h2 style="margin:0 0 6px">⬆ Importar calendário vigente</h2>
+   <p class="small muted">Escolha a planilha do calendário que já está valendo (no formato padrão). O sistema lê curso, unidade, período do contrato, aulas e códigos.</p>
+   <label class="f">Turma<select id="azITur">${azTurmaOpts(V.azT || '')}</select></label><label class="f" style="margin-top:8px">Empresa<input id="azIEmp" placeholder="nome da empresa"></label>
+   <label class="f" style="margin-top:8px">Nova escala vale a partir de<input type="date" id="azIVig" value="${azProxSeg()}"></label><label class="f" style="margin-top:8px">Arquivo (.xlsx)<input type="file" id="azIArq" accept=".xlsx"></label><div id="azIMsg" class="small" style="margin-top:6px"></div>
+   <div class="bar" style="justify-content:flex-end;margin-top:14px"><button data-act="azFecha">Cancelar</button><button class="pri" data-act="azImpOk">Importar</button></div></div></div>`;
+  return '';
+}
+function viewApz() { const c = V.azId && APZ().find(x => x.id === V.azId); if (V.azId && !c) V.azId = ''; return (c ? azEditorHtml(c) : azListaHtml()) + azModalHtml(); }
+function azTouch(c) { if (c) c.upd = new Date().toISOString(); saveCfg(); render(); }
+
+// ---------- leitor de .xlsx (sem biblioteca) ----------
+async function azUnzip(buf) { const dv = new DataView(buf); let e = buf.byteLength - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = {};
+  for (let i = 0; i < n; i++) { const meth = dv.getUint16(p + 10, true), cs = dv.getUint32(p + 20, true), fl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, fl)); p += 46 + fl + xl + cl; const lfl = dv.getUint16(lo + 26, true), lxl = dv.getUint16(lo + 28, true); const data = new Uint8Array(buf, lo + 30 + lfl + lxl, cs);
+    out[name] = async () => { if (meth === 0) return new TextDecoder().decode(data); const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')); return await new Response(ds).text(); }; } return out; }
+async function azLerXlsx(file) { const z = await azUnzip(await file.arrayBuffer()); const X = s => new DOMParser().parseFromString(s, 'application/xml');
+  const ss = z['xl/sharedStrings.xml'] ? [...X(await z['xl/sharedStrings.xml']()).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const wb = X(await z['xl/workbook.xml']()), rid = wb.getElementsByTagName('sheet')[0].getAttribute('r:id'), rels = X(await z['xl/_rels/workbook.xml.rels']());
+  let tgt = [...rels.getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === rid).getAttribute('Target'); tgt = tgt.replace(/^\/?(xl\/)?/, 'xl/');
+  const sh = X(await z[tgt]()), G = {}; for (const ce of sh.getElementsByTagName('c')) { const r = ce.getAttribute('r'), t = ce.getAttribute('t'), v = ce.getElementsByTagName('v')[0]; let val = null;
+    if (t === 's' && v) val = ss[+v.textContent]; else if (t === 'inlineStr') val = ce.textContent; else if (t === 'str' && v) val = v.textContent; else if (v) val = +v.textContent; if (val !== null && val !== '') G[r] = val; } return G; }
+function azExtrair(G) { const imp = {}, fer = []; let curso = '', uni = '', ini = '', fim = '', emp = '';
+  const colL = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  for (const k in G) { const v = G[k], r = k.replace(/^[A-Z]+/, ''); if (typeof v !== 'string') continue; const t = v.trim();
+    if (/^CURSO$/i.test(t)) curso = G['D' + r] || ''; if (/^UNIDADE$/i.test(t)) uni = G['D' + r] || ''; if (/^NOME DA EMPRESA$/i.test(t)) emp = G['W' + r] || '';
+    if (/PER[IÍ]ODO DO CONTRATO/i.test(t)) { const m = String(G['D' + r] || '').match(/(\d{2})\/(\d{2})\/(\d{4}).*?(\d{2})\/(\d{2})\/(\d{4})/); if (m) { ini = `${m[3]}-${m[2]}-${m[1]}`; fim = `${m[6]}-${m[5]}-${m[4]}`; } } }
+  const val = x => typeof x === 'number' ? Math.round(x * 24 * 100) / 100 : (typeof x === 'string' && x.trim() ? x.trim().toUpperCase() : '');
+  for (const k in G) { if (!/^A\d+$/.test(k)) continue; const m = String(G[k]).trim().match(/^([A-Z]{3})\s*(\d{4})$/); if (!m || !AZ_MS.includes(m[1])) continue; const r = +k.slice(1), y = +m[2], mo = AZ_MS.indexOf(m[1]);
+    for (let c = 1; c <= 31; c++) { const d = G[colL(c) + r]; if (typeof d !== 'number') continue; const key = azKey(y, mo, d); const s = val(G[colL(c) + (r + 2)]), e = val(G[colL(c) + (r + 3)]);
+      if (s !== '' || e !== '') imp[key] = [s, e]; if (typeof s === 'string' && s && s === e) fer.push([key, s, 'Ambos']); else { if (typeof s === 'string' && s) fer.push([key, s, 'Senac']); if (typeof e === 'string' && e) fer.push([key, e, 'Empresa']); } } }
+  return { imp, fer: fer.sort((a, b) => a[0].localeCompare(b[0])), curso: String(curso).trim(), uni: String(uni).trim(), ini, fim, emp: /preenchido/i.test(emp) ? '' : String(emp).trim() }; }
+
+// ---------- Excel no modelo padrão ----------
+function azXlsx(c) {
+  const days = azCalc(c), map = {}; for (const x of days) map[x.k] = x;
+  const enc = new TextEncoder(), xe = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const colN = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const fonts = [], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>'], xfs = []; const K = {};
+  const idx = (arr, key, xml) => K[key] != null ? K[key] : (K[key] = arr.push(xml) - 1);
+  const st = s => { s = s || {}; const k = 'x' + JSON.stringify(s); if (K[k] != null) return K[k];
+    const f = idx(fonts, 'f' + [s.b, s.sz, s.color].join('|'), `<font>${s.b ? '<b/>' : ''}<sz val="${s.sz || 8}"/><color rgb="FF${(s.color || '000000').replace('#', '')}"/><name val="Calibri"/><family val="2"/></font>`);
+    const fl = s.fill ? idx(fills, 'l' + s.fill, `<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill.replace('#', '')}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
+    const b = s.bd ? idx(borders, 'b' + s.bd, `<border>${['left', 'right', 'top', 'bottom'].map(x => `<${x} style="${s.bd}"><color rgb="FF000000"/></${x}>`).join('')}<diagonal/></border>`) : 0;
+    const nf = s.nf === 'h' ? 164 : s.nf === 'H' ? 165 : 0;
+    return (K[k] = xfs.push(`<xf numFmtId="${nf}" fontId="${f}" fillId="${fl}" borderId="${b}" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${s.al || 'center'}" vertical="center"${s.wrap ? ' wrapText="1"' : ''}/></xf>`) - 1); };
+  st({}); const rows = {}, merges = [], hts = {};
+  const put = (r, ci, v, s) => { (rows[r] = rows[r] || {})[ci] = { v, s: st(s) }; };
+  const L = 'D6DCE4', G2 = 'F2F2F2', NAVY = '1F3864';
+  // cabeçalho (igual ao modelo)
+  hts[1] = 7.5; put(2, 0, 'ORIENTAÇÕES PARA PREENCHIMENTO:', { b: 1, sz: 12, fill: L, al: 'left', color: NAVY }); for (let i = 1; i < 10; i++) put(2, i, '', { fill: L }); merges.push('A2:J2');
+  put(2, 11, 'LEGENDA:', { b: 1, sz: 12, fill: L, al: 'left', color: NAVY }); for (let i = 12; i < 35; i++) put(2, i, '', { fill: L }); merges.push('L2:O2');
+  [[3, 'Senac: distribuição da carga horária teórica, férias, recessos e feriados'], [5, 'Empresa: distribuição da carga horária nos dias das atividades práticas,'], [6, 'conforme contrato de aprendizagem']].forEach(([r, t]) => { put(r, 0, t, { sz: 12, fill: G2, al: 'left', color: NAVY }); for (let i = 1; i < 10; i++) put(r, i, '', { fill: G2 }); merges.push(`A${r}:J${r}`); });
+  for (const r of [4, 7]) { for (let i = 0; i < 10; i++) put(r, i, '', { fill: G2 }); }
+  const leg = (r, ci, cod, fill, txt, span, fc) => { put(r, ci, cod, { b: 1, sz: cod === 0 ? 8 : 12, fill, bd: 'thin', nf: cod === 0 ? 'h' : '', color: fc || '000000' }); put(r, ci + 1, txt, { sz: 12, al: 'left', color: NAVY }); merges.push(`${colN(ci + 1)}${r}:${colN(ci + span)}${r}`); };
+  leg(4, 11, 0, 'ED7D31', 'CH teórica no Senac', 4); leg(4, 17, 'RP', 'FFC000', 'Reunião Pedagógica', 4); leg(4, 22, 'EM', '92D050', 'Emenda de feriados', 4); leg(4, 27, 'FE', '9BC2E6', 'Feriados nacionais, estaduais e municipais', 7);
+  leg(6, 11, 0, 'CCFF33', 'CH prática na Empresa', 5); leg(6, 17, 'RE', 'A86ED4', 'Recessos', 4); leg(6, 22, 'FS', '7F7F7F', 'Férias Senac (EMED)', 4, 'FFFFFF'); leg(6, 27, 'FT', 'FF66FF', 'Férias trabalhistas (Aprendizagem Técnica)', 4); leg(6, 32, 'MFP', 'F54629', 'Matrícula fora do prazo', 2);
+  hts[8] = 10.5; put(9, 0, 'Obs.: ' + (c.obs || ''), { sz: 14, fill: G2, al: 'left', color: NAVY, wrap: 1 }); for (let i = 1; i < 35; i++) put(9, i, '', { fill: G2 }); merges.push('A9:AI10');
+  put(11, 0, '            Poderão ocorrer alterações no calendário ao longo do curso.', { sz: 14, fill: G2, al: 'left', color: NAVY }); for (let i = 1; i < 35; i++) put(11, i, '', { fill: G2 }); merges.push('A11:AI11'); hts[11] = 21;
+  put(13, 0, 'CALENDÁRIO DE ATIVIDADES TEÓRICAS E PRÁTICAS', { b: 1, sz: 20, fill: G2, color: '2E75B6' }); for (let i = 1; i < 35; i++) put(13, i, '', { fill: G2 }); merges.push('A13:AI13'); hts[13] = 45.75; hts[14] = 8.25;
+  const info = (r, lab, val, lab2, val2) => { put(r, 0, lab, { b: 1, sz: 11, fill: L, al: 'left', color: NAVY }); put(r, 1, '', { fill: L }); put(r, 2, '', { fill: L }); merges.push(`A${r}:C${r}`);
+    put(r, 3, val, { sz: 11, fill: G2, al: 'left', color: NAVY }); for (let i = 4; i < 13; i++) put(r, i, '', { fill: G2 }); merges.push(`D${r}:M${r}`);
+    if (lab2) { put(r, 14, lab2, { b: 1, sz: 11, fill: L, al: 'left', color: NAVY }); for (let i = 15; i < 22; i++) put(r, i, '', { fill: L }); merges.push(`O${r}:V${r}`); put(r, 22, val2, { sz: 11, fill: G2, al: 'left', color: NAVY }); for (let i = 23; i < 29; i++) put(r, i, '', { fill: G2 }); merges.push(`W${r}:AC${r}`); } hts[r] = 27; };
+  info(15, 'CURSO', c.curso, 'NOME DA EMPRESA', c.empresa || 'Preenchido pela empresa'); info(16, 'UNIDADE', c.unidade, 'NOME DO APRENDIZ', 'Preenchido pela empresa'); info(17, 'PERÍODO DO CONTRATO', br(c.ini) + ' a ' + br(c.fim));
+  // meses
+  let r = 20, first = true; const totS = [], totE = [];
+  const sDay = { fill: '000000', color: 'FFFFFF', bd: 'thin' }, sWd = { fill: 'D0CECE', bd: 'thin' };
+  for (const [y, m] of azMeses(c)) {
+    if (first || m === 0) { put(r, 0, y, { b: 1, sz: 22, fill: 'ED7D31', color: 'FFFFFF' }); for (let i = 1; i < 32; i++) put(r, i, '', { fill: 'ED7D31' }); merges.push(`A${r}:AE${r}`); hts[r] = 28.5; r += 2; }
+    first = false; const nd = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    put(r, 0, AZ_MS[m] + '\n' + y, { b: 1, fill: '000000', color: 'FFFFFF', bd: 'thin', wrap: 1 }); for (let k = 1; k < 4; k++) put(r + k, 0, '', { fill: '000000', bd: 'thin' }); merges.push(`A${r}:A${r + 3}`);
+    for (let d = 1; d <= 31; d++) { const ci = d; if (d > nd) continue; const k = azKey(y, m, d), w = AZ_WD[(new Date(Date.UTC(y, m, d)).getUTCDay() + 6) % 7], x = map[k];
+      put(r, ci, d, sDay); put(r + 1, ci, w, sWd);
+      const cl = (v, row, gray) => { if (v === '' || v == null) return ['', { bd: 'thin', fill: gray ? 'D9D9D9' : '' }]; if (azN(v)) return [v / 24, { b: 1, bd: 'thin', nf: 'h', fill: row === 's' ? 'ED7D31' : 'CCFF33', sz: 8 }]; return [v, { b: 1, bd: 'thin', sz: 10, fill: (AZ_COR[v] || '#EEEEEE').replace('#', ''), color: v === 'FS' ? 'FFFFFF' : '000000' }]; };
+      const g = !x && (w === c.desc1 || w === c.desc2); const [sv, ss] = cl(x ? x.J : '', 's', x ? x.gray : g), [ev, es] = cl(x ? x.K : '', 'e', x ? x.Kgray : g);
+      if (ss.fill === '') delete ss.fill; if (es.fill === '') delete es.fill; put(r + 2, ci, sv, ss); put(r + 3, ci, ev, es); }
+    put(r + 1, 33, 'Total CH', { fill: 'D9D9D9', bd: 'thin' }); put(r + 1, 34, '', { fill: 'D9D9D9', bd: 'thin' }); merges.push(`AH${r + 1}:AI${r + 1}`);
+    put(r + 2, 33, { f: `SUM(B${r + 2}:AF${r + 2})` }, { fill: 'ED7D31', bd: 'thin', nf: 'H' }); put(r + 2, 34, 'CHS', { b: 1, sz: 12, fill: 'ED7D31', bd: 'thin' });
+    put(r + 3, 33, { f: `SUM(B${r + 3}:AF${r + 3})` }, { fill: 'CCFF33', bd: 'thin', nf: 'H' }); put(r + 3, 34, 'CHE', { b: 1, sz: 12, fill: 'CCFF33', bd: 'thin' });
+    hts[r + 2] = 15.75; hts[r + 3] = 15.75; totS.push(`AH${r + 2}`); totE.push(`AH${r + 3}`); r += 5;
+  }
+  r += 1; const tl = (rr, t, f, fill) => { put(rr, 29, t, { b: 1, sz: 14, fill, al: 'left' }); for (let i = 30; i < 33; i++) put(rr, i, '', { fill }); merges.push(`AD${rr}:AG${rr}`); put(rr, 33, { f }, { b: 1, sz: 14, fill, nf: 'H' }); put(rr, 34, '', { fill }); merges.push(`AH${rr}:AI${rr}`); hts[rr] = 21; };
+  tl(r, 'Total CH SENAC', totS.join('+') || '0', 'ED7D31'); tl(r + 1, 'Total CH EMPRESA', totE.join('+') || '0', 'CCFF33'); tl(r + 2, 'Total do Contrato', `AH${r}+AH${r + 1}`, '8FAADC');
+  const last = r + 2;
+  let sd = ''; for (let i = 1; i <= last; i++) { const R_ = rows[i]; if (!R_ && !hts[i]) continue; sd += `<row r="${i}"${hts[i] ? ` ht="${hts[i]}" customHeight="1"` : ''}>`;
+    for (const ci of Object.keys(R_ || {}).map(Number).sort((a, b) => a - b)) { const { v, s } = R_[ci], ref = colN(ci) + i;
+      if (v && typeof v === 'object') sd += `<c r="${ref}" s="${s}"><f>${v.f}</f></c>`; else if (v === '' || v == null) sd += `<c r="${ref}" s="${s}"/>`; else if (typeof v === 'number') sd += `<c r="${ref}" s="${s}"><v>${v}</v></c>`; else sd += `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`; }
+    sd += '</row>'; }
+  const cw = [14.3, ...Array(31).fill(6.4), 6.6, 16, 7.9];
+  const wsx = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0" zoomScale="80"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cw.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${sd}</sheetData><mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells><pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/><drawing r:id="rId1"/></worksheet>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="h:mm"/><numFmt numFmtId="165" formatCode="[h]:mm"/></numFmts><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const EMU = 9525, img = Uint8Array.from(atob(AZ_LOGO), ch => ch.charCodeAt(0));
+  const drawing = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>${6 * EMU}</xdr:colOff><xdr:row>12</xdr:row><xdr:rowOff>${3 * EMU}</xdr:rowOff></xdr:from><xdr:ext cx="${110 * EMU}" cy="${55 * EMU}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Senac"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${110 * EMU}" cy="${55 * EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
+  const F = (name, s) => ({ name, data: typeof s === 'string' ? enc.encode(s) : s });
+  return XLX.zipFiles([
+    F('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>'),
+    F('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
+    F('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><calcPr fullCalcOnLoad="1"/><sheets><sheet name="Modelo" sheetId="1" r:id="rId1"/></sheets></workbook>`.replace('<calcPr fullCalcOnLoad="1"/><sheets>', '<sheets>').replace('</sheets></workbook>', '</sheets><calcPr fullCalcOnLoad="1"/></workbook>')),
+    F('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'),
+    F('xl/worksheets/sheet1.xml', wsx), F('xl/worksheets/_rels/sheet1.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'),
+    F('xl/drawings/drawing1.xml', drawing), F('xl/drawings/_rels/drawing1.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>'),
+    F('xl/media/image1.png', img), F('xl/styles.xml', styles)]);
+}
+const azFile = c => ('Calendario-aprendiz-' + (c.empresa || 'empresa') + '-' + ((azTurma(c) || {}).cod || '')).replace(/[^\wÀ-ú-]+/g, '_').replace(/_+$/, '') + '.xlsx';
+
+// ---------- ações ----------
+const azCur = () => APZ().find(x => x.id === V.azId);
+const AZ_COD_CAL = mot => /recesso/i.test(mot) ? 'RE' : /emenda/i.test(mot) ? 'EM' : /reuni/i.test(mot) ? 'RP' : /f[ée]rias/i.test(mot) ? 'FS' : 'FE';
+Object.assign(ACT, {
+  azNovo: el => { const tid = (el && el.dataset.tid) || V.azT || ''; const n = azNovo({ tid }); APZ().push(n); V.azId = n.id; V.azTab = 'par'; saveCfg(); render(); },
+  azAbre: el => { V.azId = el.dataset.id; V.azTab = 'cal'; render(); window.scrollTo(0, 0); },
+  azVolta: () => { V.azId = ''; render(); },
+  azDel: el => { const c = APZ().find(x => x.id === el.dataset.id); if (!c || !confirm(`Excluir o calendário de ${c.empresa || 'esta empresa'}?`)) return; S.cfg.apz = APZ().filter(x => x !== c); saveCfg(); render(); },
+  azCopia: el => { const o = APZ().find(x => x.id === el.dataset.id); if (!o) return; const n = Object.assign(clone(o), { id: uid('az'), empresa: '', esp: [], hist: [{ em: azHoje(), txt: 'Copiado de ' + (o.empresa || 'outra empresa') }], upd: new Date().toISOString() }); APZ().push(n); V.azId = n.id; V.azTab = 'par'; saveCfg(); render(); setTimeout(() => { const e = document.querySelector('[data-azp=empresa]'); if (e) e.focus(); }, 50); },
+  azLimpa: () => { V.azT = ''; V.azQ = ''; render(); },
+  azIntAdd: () => { const c = azCur(); (c.ints = c.ints || []).push(['', '', '']); azTouch(c); }, azIntDel: el => { const c = azCur(); c.ints.splice(+el.dataset.i, 1); azTouch(c); },
+  azFerAdd: () => { const c = azCur(); (c.fer = c.fer || []).unshift(['', 'RE', 'Senac']); azTouch(c); }, azFerDel: el => { const c = azCur(); c.fer.splice(+el.dataset.i, 1); azTouch(c); },
+  azEspAdd: () => { const c = azCur(); (c.esp = c.esp || []).push(['', '', '', '']); azTouch(c); }, azEspDel: el => { const c = azCur(); c.esp.splice(+el.dataset.i, 1); azTouch(c); },
+  azFerCal: () => { const c = azCur(); const tem = new Set((c.fer || []).map(x => x[0])); let n = 0;
+    for (let d = azPd(c.ini); d <= azPd(c.fim); d = azAdd(d, 1)) { const k = azIso(d); if (tem.has(k)) continue; const ci = calInfo(k); const rp = typeof calReun === 'function' ? calReun(k) : null;
+      if (ci) { const cod = ci.kind === 'fer' ? AZ_COD_CAL(ci.mot) : (/recesso/i.test(ci.mot) ? 'RE' : /reuni/i.test(ci.mot) ? 'RP' : 'RE'); c.fer.push([k, cod, cod === 'FE' ? 'Ambos' : 'Senac']); n++; }
+      else if (rp) { c.fer.push([k, 'RP', 'Senac']); n++; } }
+    c.fer.sort((a, b) => (a[0] || '').localeCompare(b[0] || '')); toast(n ? n + ' dia(s) trazidos do Calendário letivo — confira o "Vale para"' : 'Nada novo no Calendário letivo para o período do contrato'); azTouch(c); },
+  azAtu: () => { V.azM = 'atu'; render(); }, azImp: () => { V.azM = 'imp'; render(); }, azFecha: () => { V.azM = ''; render(); },
+  azAtuOk: () => { const c = azCur(); const v = $('#azMVig').value; if (!v) return toast('Informe a data'); const mot = $('#azMMot').value.trim(); const days = azCalc(c); c.frozen = c.frozen || {};
+    for (const x of days) if (x.k < v && !(c.vig && x.k < c.vig)) c.frozen[x.k] = [x.J, x.K, !!x.gray, !!x.Kgray];
+    if (c.vig && v < c.vig) for (const k in c.frozen) if (k >= v) delete c.frozen[k];
+    c.vig = v; (c.hist = c.hist || []).push({ em: azHoje(), txt: 'Atualizado a partir de ' + br(v) + (mot ? ' — ' + mot : '') }); V.azM = ''; V.azTab = 'par'; toast('Dias anteriores a ' + br(v) + ' congelados. Agora faça as mudanças.'); azTouch(c); },
+  azImpOk: async () => { const f = $('#azIArq').files[0], msg = $('#azIMsg'); if (!f) { msg.textContent = 'Escolha o arquivo.'; return; }
+    try { msg.textContent = 'Lendo…'; const Rr = azExtrair(await azLerXlsx(f)); if (!Object.keys(Rr.imp).length) { msg.innerHTML = '<span style="color:var(--red)">Não encontrei os meses do calendário nesse arquivo. Ele está no formato padrão?</span>'; return; }
+      const ks = Object.keys(Rr.imp).sort(), vig = $('#azIVig').value || azProxSeg(), tid = $('#azITur').value;
+      const n = azNovo({ tid, empresa: $('#azIEmp').value.trim() || Rr.emp, curso: Rr.curso, unidade: Rr.uni, ini: Rr.ini || ks[0], fim: Rr.fim || ks[ks.length - 1], senac: 'importado', imp: Rr.imp, fer: Rr.fer, ints: [], origem: 'importado', vig, hist: [{ em: azHoje(), txt: 'Importado de ' + f.name + '; nova escala a partir de ' + br(vig) }] });
+      for (const k in Rr.imp) if (k < vig) { const w = azWd(azPd(k)); n.frozen[k] = [Rr.imp[k][0], Rr.imp[k][1], Rr.imp[k][0] === '' && w === n.descAnt, Rr.imp[k][1] === '' && w === n.descAnt]; }
+      APZ().push(n); V.azId = n.id; V.azTab = 'par'; V.azM = ''; saveCfg(); render(); toast('Calendário importado. Confira os descansos e as horas da empresa.'); }
+    catch (err) { msg.innerHTML = '<span style="color:var(--red)">Não consegui ler o arquivo: ' + esc(err.message) + '</span>'; } },
+  azXls: () => { const c = azCur(); saveFile(azFile(c), azXlsx(c)); },
+  azPrint: () => { const c = azCur(); const w = window.open('', '_blank'); if (!w) return toast('Permita pop-ups para imprimir');
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(c.empresa)}</title><style>${AZ_CSS}body{font:12px system-ui,Arial;margin:10px}@page{size:A4 portrait;margin:8mm}</style></head><body>${azCalHtml(c, azCalc(c))}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); },
+});
+document.addEventListener('click', e => { const t = e.target.closest('[data-aztab]'); if (t) { V.azTab = t.dataset.aztab; render(); } });
+document.addEventListener('change', e => { const el = e.target, d = el.dataset; if (!d) return;
+  if (d.azf) { if (d.azf === 'T') V.azT = el.value; else V.azQ = el.value; return render(); }
+  if (d.azp == null && d.azint == null && d.azfer == null && d.azesp == null) return; const c = azCur(); if (!c) return;
+  if (d.azp) { const k = d.azp; c[k] = el.type === 'number' ? (el.value === '' ? 0 : +el.value) : el.value; if (k === 'tid' && el.value && !c.curso) c.curso = (S.turmas[el.value] || {}).nome || ''; return azTouch(c); }
+  if (d.azint != null) { c.ints[+d.azint][+d.c] = el.value; return azTouch(c); }
+  if (d.azfer != null) { c.fer[+d.azfer][+d.c] = el.value; c.fer.sort((a, b) => (a[0] || '').localeCompare(b[0] || '')); return azTouch(c); }
+  if (d.azesp != null) { c.esp[+d.azesp][+d.c] = el.value; return azTouch(c); } });
+document.addEventListener('keyup', e => { const el = e.target; if (el.dataset && el.dataset.azf === 'Q') { clearTimeout(AZ_T.t); AZ_T.t = setTimeout(() => { V.azQ = el.value; const p = el.selectionStart; render(); const n = document.querySelector('[data-azf=Q]'); if (n) { n.focus(); n.setSelectionRange(p, p); } }, 300); } });
+const AZ_T = {};
+const AZ_CSS = `.azcal{background:#fff;overflow:auto}.az-tt{font-size:20px;font-weight:800;color:#2E75B6;margin:2px 0 8px}
+.az-info{border-collapse:collapse;margin-bottom:6px}.az-info td{padding:4px 10px;font-size:12px;border-bottom:1px solid #e9eef3}.az-info td:nth-child(odd){font-weight:700;color:#1F3864;background:#D6DCE4;white-space:nowrap}
+.az-lg{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;margin:6px 0 2px}.az-lg span{display:inline-flex;align-items:center;gap:4px}.az-lg i{width:22px;height:13px;border:1px solid #bfbfbf;display:inline-block}
+.az-yb{background:#ED7D31;color:#fff;font-weight:800;font-size:22px;padding:2px 10px;margin:14px 92px 14px 0;text-align:center;min-width:1040px}
+.az-mb{display:flex;margin:6px 0;min-width:1040px;break-inside:avoid}.az-ml{width:62px;background:#000;color:#fff;font-weight:700;font-size:11px;display:grid;place-items:center;text-align:center;line-height:1.2;flex-shrink:0}
+.az-mg{display:grid;grid-template-columns:repeat(31,1fr);flex:1}.az-mg div{border:1px solid #bfbfbf;margin:-1px 0 0 -1px;height:20px;font-size:10px;display:grid;place-items:center;font-weight:700}
+.az-mg .d{background:#000;color:#fff;font-weight:400}.az-mg .w{background:#D0CECE;font-weight:400;font-size:9px}.az-mg .x{border-color:transparent;background:transparent}
+.az-tot{width:86px;display:grid;grid-template-rows:20px 20px 20px 20px;margin-left:6px;font-size:10px}.az-tot div{border:1px solid #bfbfbf;margin-top:-1px;display:flex;justify-content:space-between;padding:0 4px;align-items:center}`;
+{ const st = document.createElement('style'); st.textContent = AZ_CSS + `.az-ecards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:12px}.az-ecard{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fff;border-top:4px solid var(--acc)}
+.az-modal{position:fixed;inset:0;background:rgba(16,24,40,.45);display:grid;place-items:center;z-index:200}.az-box{background:#fff;border-radius:12px;padding:18px;width:min(520px,92vw);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:12px 0;flex-wrap:wrap}.tabs button[data-aztab]{border:0;background:none;padding:9px 14px;border-bottom:2px solid transparent;border-radius:0;cursor:pointer}.tabs button[data-aztab].on{border-color:var(--acc);color:var(--acc);font-weight:600}`; document.head.appendChild(st); }
+{ const i = NAV_ADM.findIndex(x => x[0] === 'estagios') + 1; NAV_ADM.splice(i > 0 ? i : NAV_ADM.length, 0, ['apz', 'Calendário do aprendiz', '🧑‍🎓']); ADM_VIEWS.add('apz'); }
+{ const vt = viewTurma; viewTurma = function () { let h = vt(); const t = S.turmas[V.tid]; if (!t) return h; const n = APZ().filter(c => c.tid === t.id).length; if (!n) return h;
+  return h.replace(/(<span class="pill">Término previsto: <b>[^<]*<\/b>[^<]*<\/span>)/, `$1<a href="#" class="pill" style="background:#e0f2fe;color:#075985;text-decoration:none" data-act="azDaTurma" data-tid="${t.id}">🧑‍🎓 Calendários do aprendiz (${n})</a>`); }; }
+ACT.azDaTurma = el => { V.azT = el.dataset.tid; V.azId = ''; go('apz'); };
+
+MANUAL.splice(Math.max(0, MANUAL.findIndex(s => s.id === 'estagios') + 1), 0, { id: 'apz', g: 'Gestão', t: 'Calendário do aprendiz (Senac x empresa, escala 5x2)', who: 'ed', h: `
+<p>Monta o calendário de atividades teóricas (Senac) e práticas (empresa) que vai para as empresas, no <b>formato padrão</b>. É <b>um calendário por turma e empresa</b> — empresas da mesma turma podem ter dias de descanso diferentes. O nome do aprendiz a empresa preenche.</p>
+<h3>Criar</h3><ol><li>Menu <b>Calendário do aprendiz</b> → <b>+ Novo calendário</b> (ou <b>+ empresa nesta turma</b> no quadro da turma).</li>
+<li><b>Parâmetros</b>: turma, empresa, curso e unidade (cabeçalho), início e fim do contrato, observação.</li>
+<li><b>Escala na empresa (5x2)</b>: horas por dia na empresa e os 2 dias de descanso da empresa.</li>
+<li><b>Aulas no Senac</b>: horas por dia de aula, carga teórica prevista, dia(s) das aulas semanais (de/até) e os <b>períodos de aulas consecutivas</b> (aula todos os dias de SEG a SEX — quantos precisar).</li>
+<li><b>Feriados e recessos</b>: clique em <b>⬇ Trazer do Calendário letivo</b> e confira o <b>Vale para</b> de cada código: Senac (linha de cima), Empresa (linha de baixo) ou Ambos.</li>
+<li><b>Datas específicas</b>: ajuste de um dia só (horas como 4 ou 4:30, um código, ou "-" para deixar vazio).</li></ol>
+<div class="mbox tip"><b>Regras que o sistema aplica</b> Linha de cima = só Senac; linha de baixo = só empresa. Dia de aula → só aula (empresa vazia). Recesso ou outro código do Senac → aparece só em cima e a linha da empresa fica em branco (o aprendiz não vai à empresa). Semana toda no Senac → o descanso daquela semana vira sábado e domingo. Dias de descanso ficam em cinza, sem sigla.</div>
+<h3>Conferir e enviar</h3><ul><li><b>Calendário</b>: mostra no formato do modelo, separado por anos.</li><li><b>Conferência 5x2</b>: total de horas (Senac x previsto, empresa) e semana a semana — alerta se passar de 5 dias ou se cair aula em dia de descanso.</li>
+<li><b>⬇ Baixar Excel</b>: planilha no modelo padrão (logo, legenda, faixas dos anos, totais), pronta para enviar à empresa. <b>🖨 Imprimir</b> também disponível.</li></ul>
+<h3>Atualizar um calendário vigente</h3><ol><li>Abra o calendário e clique em <b>🔄 Atualizar calendário</b>.</li><li>Informe <b>a partir de quando</b> vale a mudança e o motivo.</li><li>Tudo antes da data fica <b>congelado</b> 🔒 (o que já foi feito e enviado). Faça as mudanças — só valem a partir da data. Cada atualização fica no histórico.</li></ol>
+<h3>Importar um calendário que já existe (Excel)</h3><p><b>⬆ Importar calendário vigente</b>: escolha a turma, a empresa, a data em que vale a nova escala e o arquivo no formato padrão. O sistema lê curso, unidade, contrato, aulas e códigos; os dias antes da data ficam congelados.</p>
+<h3>Outras dicas</h3><ul><li><b>⧉ copiar p/ outra empresa</b> cria outro calendário na mesma turma com as mesmas aulas, feriados e recessos — é só trocar a empresa e os descansos.</li><li>Na tela da turma aparece o atalho <b>🧑‍🎓 Calendários do aprendiz (N)</b>.</li></ul>` });
 
 // ===== Versão Google (Apps Script): dados na Planilha Google, login por senha =====
 const GAS = (typeof google !== 'undefined' && google.script && google.script.run) ? true : false;
