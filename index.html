@@ -1080,7 +1080,7 @@ function viewTurma() {
     const docs = row.docs.map(n => `<span class="dchip ${dst[n] || ''}">${esc(short(n))}${row.dj && row.dj[n] ? ` <span class="small">${hm(row.dj[n][0])}–${hm(row.dj[n][1])}</span>` : ''}</span>`).join('') || '<span class="muted small">+ docentes</span>';
     const salaSel = !naSala(row) || salaLivre(row) ? `<span style="width:150px"></span>` : `<select class="sala" data-act="rSala" data-ds="${row.ds}">${opt(salaNames(), row.sala, '— sala —')}</select>`;
     const als = [...new Set(row.al.map(a => a.tp))].map(tp => { const okT = row.al.filter(a => a.tp === tp).every(a => a.ok); return `<span class="at ${okT ? 'okv' : tp}" title="${esc(row.al.filter(a => a.tp === tp).map(a => (a.ok ? '✓ ' : '') + a.msg).join('\n'))}">${okT ? '✓ ' : ''}${ALT[tp]}</span>`; }).join('');
-    h += `<div class="row" id="r-${row.ds}" data-dgt="aula" data-ds="${row.ds}">${canWrite() ? `<span class="dragh" data-dg="aula" data-ds="${row.ds}" title="Arraste até outra aula para trocar as UCs">⠿</span>` : ''}${dt}<span class="no">${row.num == null ? '—' : '#' + row.num}</span>
+    h += `<div class="row" id="r-${row.ds}" data-dgt="aula" data-ds="${row.ds}">${canWrite() ? `<span class="dragh" data-dg="aula" data-ds="${row.ds}" title="Arraste até outra aula para trocar as duas aulas de dia">⠿</span>` : ''}${dt}<span class="no">${row.num == null ? '—' : '#' + row.num}</span>
      <select class="uc" style="border-left-color:${ucColor(row.ui)}" data-act="rUC" data-ds="${row.ds}">${ucOpts(row.ui, row.locked)}</select>
      ${row.locked ? '' : ''}<span class="kn">${row.locked ? '📌 ' : ''}${knTxt(row)}</span>
      <button class="ead ${row.ead ? 'on' : ''}" data-act="rEad" data-ds="${row.ds}">${row.ead ? (row.sinc ? 'EAD síncr.' : 'EAD') : 'Presencial'}</button>${salaSel}${row.est && naSala(row) ? `<span class="pill ${row.estSala === 'manter' ? '' : 'estl'}" title="UC de estágio — ${row.estSala === 'manter' ? 'a sala continua reservada' : 'a sala fica livre para outras turmas (como EAD)'}">${row.estDia ? 'Estágio · em sala neste dia' : row.estSala === 'manter' ? 'Estágio · mantém sala' : 'Estágio · sala livre'}</span>` : ''}
@@ -4488,7 +4488,7 @@ ${P(`Abra ${caminho('Turmas e UCs')} e clique na turma. Desça até o quadro <b>
  `Para incluir, clique em <b>+ UC</b>: preencha nº, nome, <b>CH presencial</b> e, se houver, <b>CH EAD</b>. Marque <b>síncrona (sala)</b> se a parte EAD precisa de sala para o docente.`,
  `Para os docentes, clique na área de docentes da UC: escolha até <b>10 docentes</b> (botão <b>+ Mais docentes</b>) e onde aplicar — em todas as aulas, mantendo trocas já feitas, ou só em dias da semana de um período (cobrir afastamento).`,
  `Se a UC acontece só em alguns dias, clique em <b>📅 Todos os dias da turma</b> (abaixo do nome), marque os dias e, se quiser, <b>A partir de</b>. Clique em <b>Aplicar</b>.`,
- `Para mudar a ordem, <b>arraste a UC pela alça ⠿</b> (à esquerda da linha) até a posição desejada, ou use as setas ↑ ↓. ✕ exclui a UC. Tudo salva sozinho.`, `No <b>Cronograma de aulas</b>, arraste uma aula pela alça ⠿ e solte sobre outra aula: as duas trocam de UC e ficam fixadas (📌). Para desfazer, use <b>↺ voltar à sequência automática</b> na lista de UC da aula.`)}
+ `Para mudar a ordem, <b>arraste a UC pela alça ⠿</b> (à esquerda da linha) até a posição desejada, ou use as setas ↑ ↓. ✕ exclui a UC. Tudo salva sozinho.`, `No <b>Cronograma de aulas</b>, arraste uma aula pela alça ⠿ e solte sobre outra aula: <b>as duas aulas trocam de dia</b> — cada uma leva a sua UC, docentes, sala e atividade — e ficam fixadas (📌). Pelo <b>⋯ → Mover para</b> uma data que já tem aula, o sistema pergunta se você quer <b>⇄ trocar as aulas de dia</b> ou <b>juntar no mesmo dia</b>. Para desfazer, use <b>↺ voltar à sequência automática</b> na lista de UC da aula.`)}
 ${ref('<p>O cronograma é recalculado na hora: as UCs entram na ordem da lista; UCs com dias definidos ocupam só esses dias. Os docentes entram nas aulas, nas horas, no 70×30, no rateio e na agenda.</p>')}` },
 
   { id: 'cad-extra', t: 'Aula extra ou reposição', h: `
@@ -5307,10 +5307,7 @@ body.dragging{cursor:grabbing!important;user-select:none}`;
       const a = d.ds, b = over.dataset.ds; const r = R[t.id];
       const ra = r.rows.find(x => x.ds === a), rb = r.rows.find(x => x.ds === b);
       if (!ra || !rb || ra.ui < 0 || rb.ui < 0) return;
-      const ua = r.units[ra.ui].id, ub = r.units[rb.ui].id;
-      if (ua === ub) return toast('As duas aulas já são da mesma UC');
-      setOv(t, a, { uc: ub }); setOv(t, b, { uc: ua });
-      saveT(t); V.hl = b; refresh(); toast('UCs trocadas entre ' + brs(a) + ' e ' + brs(b));
+      trocaAulas(t, a, b);
     }
   };
   document.addEventListener('pointerup', fim);
@@ -6136,6 +6133,7 @@ MACT.pLimpa = () => MCTX.limpa();
   const usado = r2(partsAlvo.reduce((s, p) => s + p.h, 0)); const resto = r2(Math.max(0, slot - usado));
   const uOrig = r.units[orig.ui], uAlvo = r.units[alvo.ui];
   const nome = u => (u.num ? 'UC ' + u.num + ' · ' : '') + (u.nome || '');
+  const juntar = () => {
   MCTX = { t, ds, nd, ok: () => {
     const h = +($('#modal [data-jh]').value.replace(',', '.')); if (!(h > 0)) return toast('Informe as horas da UC que entra');
     const P = partsAlvo.filter(p => p.uc !== uOrig.id); const ja = partsAlvo.find(p => p.uc === uOrig.id);
@@ -6151,7 +6149,26 @@ MACT.pLimpa = () => MCTX.limpa();
    <label class="f">Horas de <b>${esc(nome(uOrig))}</b> nesse dia<input data-jh inputmode="decimal" value="${String(resto || '').replace('.', ',')}" placeholder="ex.: 1"></label>
    <p class="small muted">${resto > 0 ? `Sugestão: as ${fmtH(resto)} h que restam no dia.` : 'O dia já está com o horário todo ocupado; informe as horas se a aula vai se estender.'} ${esc(nome(uOrig))} conta só essas horas e o que faltar entra nas próximas aulas dela. O dia ${br(ds)} continua sendo dia de aula: o cronograma sobe e ele recebe a próxima aula da sequência. A carga de cada UC não muda.</p>
    <div class="mact"><button data-m="close">Cancelar</button><button class="pri" data-m="ok">Juntar</button></div>`);
+  };
+  if (uOrig.id === uAlvo.id && !alvo.parts) return juntar();
+  MCTX = { t, ds, nd, troca: () => { closeModal(); trocaAulas(t, ds, nd); }, junta: juntar };
+  modal(`<h2>${br(nd)} já tem aula</h2>
+   <p>${br(ds)}: <b>${esc(nome(uOrig))}</b><br>${br(nd)}: <b>${esc(nome(uAlvo))}</b></p>
+   <p class="small muted"><b>Trocar</b>: as duas aulas trocam de dia — cada uma leva a sua UC, docentes, sala e atividade. <b>Juntar</b>: as duas UCs ficam no mesmo dia, dividindo as horas.</p>
+   <div class="mact"><button data-m="close">Cancelar</button><button data-m="mvJunta">Juntar no mesmo dia</button><button class="pri" data-m="mvTroca">⇄ Trocar as aulas de dia</button></div>`);
 }; }
+MACT.mvTroca = () => MCTX.troca(); MACT.mvJunta = () => MCTX.junta();
+// troca duas aulas de dia: cada uma leva a sua UC, docentes, sala, atividade e horas
+function trocaAulas(t, a, b) {
+  const r = R[t.id]; const ra = r.rows.find(x => x.ds === a), rb = r.rows.find(x => x.ds === b);
+  if (!ra || !rb || ra.ui < 0 || rb.ui < 0) return toast('Só dá para trocar duas aulas');
+  const K = ['parts', 'h', 'doc', 'docH', 'sala', 'semSala', 'itp', 'inf', 'obs', 'mat', 'matSt', 'lib', 'libHi', 'libHf', 'fin', 'rep', 'eadP'];
+  const oa = clone((t.ov || {})[a] || {}), ob = clone((t.ov || {})[b] || {});
+  const ua = r.units[ra.ui].id, ub = r.units[rb.ui].id;
+  if (ua === ub && !K.some(k => JSON.stringify(oa[k]) !== JSON.stringify(ob[k]))) return toast('As duas aulas são iguais');
+  const pa = { uc: ub }, pb = { uc: ua }; for (const k of K) { pa[k] = ob[k]; pb[k] = oa[k]; }
+  setOv(t, a, pa); setOv(t, b, pb); saveT(t); V.hl = b; refresh(); toast('Aulas trocadas: ' + brs(a) + ' ⇄ ' + brs(b));
+}
 
 // ---------- Copiar só as UCs de outra turma (sem o cronograma) ----------
 ACT.copUC = () => {
