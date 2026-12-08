@@ -7418,6 +7418,13 @@ Object.assign(ACT, {
         { v: k.docs.join('\n'), s: base }, { v: stv, s: Object.assign({}, cen, stc, { b: 1 }) }
       ], Math.max(20, lin * 13 + 8));
     }
+    // dados em formato de tabela (uma linha por data e campo) — usados pela planilha de grupos dos estudantes
+    add([], 14); n = add(fill('Dados por campo (uma linha por data e campo — usados pela planilha de grupos)', { b: 1, sz: 12, color: '#FFFFFF', fill: '#344054', valign: 'center' }), 22); merges.push(`A${n}:${last}${n}`);
+    const hs2 = { b: 1, color: '#FFFFFF', fill: '#475467', wrap: 1, align: 'center', valign: 'center', border: '#667085' };
+    add(['Data', 'Dia', 'Horário', 'Turma', 'Período', 'UC', 'Alunos', 'Campo (instituição — setor)', 'Alunos no campo', 'Alunos por grupo', 'Grupos', 'Docentes'].map(v => ({ v, s: hs2 })), 30);
+    for (const { t, row, u, k } of K) for (const i of k.itens) { if (!i.c) continue; const st = { border: true, valign: 'top', wrap: 1 };
+      add([{ v: br(row.ds), s: st }, { v: WD[wd(row.ds)], s: st }, { v: hm(row.a) + '–' + hm(row.b), s: st }, { v: t.nome, s: st }, { v: t.per || '', s: st }, { v: (u.num ? 'UC ' + u.num + ' · ' : '') + u.nome, s: st }, { v: k.tot.n, s: st },
+        { v: (i.c.inst || '?') + ' — ' + (i.c.setor || ''), s: st }, { v: i.al, s: st }, { v: +i.pg || '', s: st }, { v: i.g, s: st }, { v: (i.docs || []).filter(Boolean).join(', '), s: st }], 18); }
     const data = XLX.build({ name: 'Estágios', cols: [11, 6, 12, 34, 9, 32, 8, 60, 8, 11, 26, 12], rows, merges, freeze: 0 });
     saveFile('Programação de estágios.xlsx', data);
   }
